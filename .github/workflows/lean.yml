@@ -1,0 +1,36 @@
+name: lean
+
+# 例の研究（examples/scigym_v4）の宣言と主張を、検証機構の辞書と一緒にビルドする（手元の計算機では、Mathlib の読み込みにメモリが足りない）
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Lean を入れる（版は lean-toolchain が決める）
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # 実験リポジトリと同じく、辞書と仕様のテンプレートを formal/lean に写す
+      - name: 辞書と仕様のテンプレートを写す
+        run: uv run --python 3.13 python -m lean_first_verification lean
+        working-directory: examples/scigym_v4
+
+      - name: Mathlib のビルド済みのファイルを取得する
+        run: lake exe cache get
+        working-directory: examples/scigym_v4/formal/lean
+
+      - name: 宣言と主張をビルドする
+        run: lake build Declarations TargetClaims
+        working-directory: examples/scigym_v4/formal/lean

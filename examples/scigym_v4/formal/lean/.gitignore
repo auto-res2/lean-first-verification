@@ -1,0 +1,4 @@
+.lake/
+# python -m lean_first_verification lean が、検証機構から写す
+MlReliabilityConditions.lean
+SpecificationTemplate.lean
