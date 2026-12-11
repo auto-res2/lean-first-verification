@@ -164,7 +164,8 @@ def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, li
                                                               f"repos/{repository}/activity?ref={github.BRANCH}&per_page=100")) for activity in page]
     from .agent_log import rewrite_count
     check = {"source": source_path, "buildCommit": commit, "sourceMatchesBuildCommit": built_source == source, "judgedCommit": judged_commit,
-             "sentences": [(text, node) for text, node, _ in pointed], "unpointedSentences": unpointed_sentences(source),
+             "sentences": [(text, node) for text, node, _ in pointed],
+             "unpointedSentences": unpointed_sentences(source) + [text for text, node, _ in pointed if node not in verdicts],
              "embeddedValueChecksums": [tuple(pair) for pair in json.loads(archive.read("embedded.json"))],
              "judgedValueChecksums": [(key, _sha(value_text(values, key))) for key in keys],
              "writtenNumbers": written_numbers(source), "falseNodes": sorted(node for node, verdict in verdicts.items() if verdict == "false"),

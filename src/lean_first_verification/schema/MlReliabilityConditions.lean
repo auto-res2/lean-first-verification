@@ -258,11 +258,11 @@ structure SelectiveCheck where
 
 /-- 論文の照合の結果。source は、論文のファイル。buildCommit は、論文のビルドの run の commit。
 sourceMatchesBuildCommit は、ビルドに使った論文のファイルが、その commit のものと同じか。judgedCommit は、判定の workflow の、終わった最新の run の commit。
-sentences は、論文の文ごとの、番号と、指す節（ツリーの T か C の名前）。節を 1 つだけ指す文だけが入る。
-unpointedSentences は、節を指さない文、2 つ以上指す文、ツリーに無い名前を指す文の番号。
+sentences は、論文の文と、指す節（ツリーの根からの T と C の名前の並び）の組。
+unpointedSentences は、節を指さない文と、ツリーに無い名前を指す文。
 embeddedValueChecksums と judgedValueChecksums は、論文が使う埋め込みごとの、ビルドに使った定義の書く文字の SHA-256 と、
 判定の値のファイルから作り直した書く文字の SHA-256（埋め込みの名前との組）。writtenNumbers は、本文（著者の欄と文献の一覧を除く）に、埋め込み以外で書かれた数。
-falseNodes は、判定が偽の節。negatedSentences は、否定の形で書いた文（指す節の否定を述べる文）の番号。mainRewriteCount は、main の書き換え（force push）と削除の数。 -/
+falseNodes は、判定が偽の節。negatedSentences は、否定の形で書いた文（指す節の否定を述べる文）。mainRewriteCount は、main の書き換え（force push）と削除の数。 -/
 structure PaperCheck where
   source : String
   buildCommit : String
