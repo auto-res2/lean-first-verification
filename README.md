@@ -31,3 +31,5 @@ python -m lean_first_verification lean                 # 辞書と仕様のテ�
 |---|---|
 | 判定（`verify`。検証器の値から Lean の値のファイルを作り、主張を判定する） | claims.json の変数ごとの問い合わせの代わりに、記録（`Record`）の欄から問い合わせを決める部分が要る |
 | 論文（`paper.py`、論文の LLM の判定）、引用する研究との照合（`cited.py`） | 判定の後 |
+
+AIRAS と airas-template に移すときのメモは [docs/airas_port.md](docs/airas_port.md)。
