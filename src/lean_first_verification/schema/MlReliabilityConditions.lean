@@ -257,7 +257,7 @@ structure SelectiveCheck where
   deriving DecidableEq, Inhabited
 
 /-- 論文の照合の結果。source は、論文のファイル。buildCommit は、論文のビルドの run の commit。
-sourceMatchesBuildCommit は、ビルドに使った論文のファイルが、その commit のものと同じか。judgedCommit は、判定の workflow の、終わった最新の run の commit。
+sourceMatchesBuildCommit は、ビルドに使った論文のファイルが、その commit のものと同じか。judgedCommit は、ビルドの commit から見て、判定の結果（formal/judgement.json）を最後に変えた commit。
 sentences は、論文の文と、指す節（ツリーの根からの T と C の名前の並び）の組。
 unpointedSentences は、節を指さない文と、ツリーに無い名前を指す文。
 embeddedValueChecksums と judgedValueChecksums は、論文が使う埋め込みごとの、ビルドに使った定義の書く文字の SHA-256 と、
