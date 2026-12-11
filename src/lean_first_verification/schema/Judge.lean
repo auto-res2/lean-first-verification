@@ -41,11 +41,13 @@ def isOpaqueConstant (name : Name) : MetaM Bool := do
   | some (.opaqueInfo _) | some (.axiomInfo _) => return true
   | _ => return false
 
-/-- 展開しきった本体の先頭が、中身の無い記号か（公理の行）。含意なら、結論を見る。 -/
+/-- 展開しきった本体の先頭が、中身の無い記号か（公理の行）。含意なら、結論を見る。「かつ」なら、どの項も公理の行か。 -/
 partial def reachesOpaque (e : Expr) : MetaM Bool := do
   let e ← whnfR e
   if e.isForall then
     return ← forallTelescope e fun _ body => reachesOpaque body
+  if let (``And, #[a, b]) := e.getAppFnArgs then
+    return (← reachesOpaque a) && (← reachesOpaque b)
   match e.getAppFn.constName? with
   | some name =>
     if ← isOpaqueConstant name then return true
