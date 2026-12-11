@@ -6,8 +6,10 @@ agent の実行環境の設定から呼ばれる（hook の入力は、標準入
 ハッシュチェーンは、ログの 1 行ごとに、前の値と合わせて、ハッシュ値を取ったもの。足した後で、ログを書き換えると、値が合わなくなる。
 GitHub に出さない文字（メールアドレスなど）は、手元のファイル（~/.config/formal-first-verification/hidden.txt。1 行に 1 つ）に書いておくと、伏せてから足す。
 ハッシュチェーンの値は、伏せる前のログから取る。なので、伏せた行より後ろの値は、足したログと合わなくなり、検証は「改変されていない」を偽にする。
+--from-now を付けると、まだ足していない会話のログは、その時点の行数とハッシュチェーンの値だけを足し（logs/<ログの名前>/start.json）、中身は、その後の行から足す。
+会話の途中から記録を始めるとき（研究の前の会話を出さないとき）に使う。subagent のログは、いつも 1 行目から足す。
 
-使い方: python -m lean_first_verification.observation.agent_log_hook
+使い方: python -m lean_first_verification.observation.agent_log_hook [--from-now]
 """
 import fcntl
 import hashlib
@@ -33,9 +35,8 @@ def origin(project: Path) -> str:
     return subprocess.run(["git", "-C", str(project), "remote", "get-url", "origin"], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def chain_heads(lines):
-    """行ごとの、ハッシュチェーンの値。行は、改行を含むバイト列。"""
-    head = ""
+def chain_heads(lines, head=""):
+    """行ごとの、ハッシュチェーンの値。行は、改行を含むバイト列。head は、最初の行の前までの値。"""
     for line in lines:
         head = hashlib.sha256(head.encode() + line).hexdigest()
         yield head
@@ -76,8 +77,9 @@ def anchor(name: str, lines: list[bytes]) -> dict:
     return {"transcript": name, "lineCount": len(lines), "head": head}
 
 
-def push(remote: str, branch: str, message: str, logs: dict[str, list[bytes]]) -> None:
-    """ログの増えた分をファイルにして、commit を 1 つ、ブランチに足す。増えた分が無くても、commit は足す。"""
+def push(remote: str, branch: str, message: str, logs: dict[str, list[bytes]], from_now: set[str]) -> None:
+    """ログの増えた分をファイルにして、commit を 1 つ、ブランチに足す。増えた分が無くても、commit は足す。
+    from_now は、まだ足していなければ、今の行数から始めるログの名前。"""
     clone = _place(remote) / "clone"
     clone.mkdir(parents=True, exist_ok=True)
     git = lambda *arguments: subprocess.run(["git", "-C", str(clone), *arguments], check=True, capture_output=True, text=True)
@@ -94,6 +96,14 @@ def push(remote: str, branch: str, message: str, logs: dict[str, list[bytes]]) -
             directory = clone / LOGS / name
             # すでに足した行数は、ブランチにあるファイルの名前から分かる
             pushed = max((int(path.stem.split("-")[1]) for path in directory.glob("*.jsonl")), default=0)
+            start = directory / "start.json"
+            if start.exists():
+                pushed = max(pushed, json.loads(start.read_text())["lineCount"])
+            elif pushed == 0 and name in from_now:
+                directory.mkdir(parents=True, exist_ok=True)
+                start.write_text(json.dumps(anchor(name, lines)))
+                git("add", str(directory))
+                continue
             if len(lines) > pushed:
                 directory.mkdir(parents=True, exist_ok=True)
                 (directory / f"{pushed + 1:08d}-{len(lines):08d}.jsonl").write_bytes(b"".join(hide(line, hidden) for line in lines[pushed:]))
@@ -110,7 +120,7 @@ if __name__ == "__main__":
              "agentId": event.get("agent_id"), "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
              "anchors": [anchor(name, lines) for name, lines in logs.items()]}
     try:
-        push(remote, LOG_BRANCH, json.dumps(value), logs)
+        push(remote, LOG_BRANCH, json.dumps(value), logs, {Path(event["transcript_path"]).name} if "--from-now" in sys.argv else set())
     except subprocess.CalledProcessError as error:
         # 足せなかったときは、道具を止めない。値が途切れるので、検証の側で、検証不能になる
         print(f"agent_log_hook: ログを足せなかった: {error.stderr}", file=sys.stderr)

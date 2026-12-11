@@ -25,7 +25,7 @@ def anchors(lines, counts):
 
 
 def mismatched_counts(lines, recorded):
-    return [anchor["lineCount"] for anchor in agent_log.mismatched_anchors({"session.jsonl": lines}, recorded)]
+    return [anchor["lineCount"] for anchor in agent_log.mismatched_anchors({"session.jsonl": lines}, recorded, {})]
 
 
 def test_an_untouched_log_matches_its_anchors():
@@ -45,7 +45,7 @@ def test_rewriting_deleting_inserting_or_rebuilding_a_line_is_detected():
 
 def test_an_anchor_of_a_log_that_was_never_pushed_does_not_match():
     lines = log()
-    assert [anchor["lineCount"] for anchor in agent_log.mismatched_anchors({}, anchors(lines, [0, 2]))] == [2]
+    assert [anchor["lineCount"] for anchor in agent_log.mismatched_anchors({}, anchors(lines, [0, 2]), {})] == [2]
 
 
 def test_rewrites_and_pushes_after_the_run_are_counted_from_the_records_of_github():
@@ -87,26 +87,26 @@ def pushed(lines, tool_use_ids, name="session.jsonl"):
 
 def test_check_counts_mismatches_and_hits():
     lines = log()
-    result = agent_log.check({"session.jsonl": lines}, pushed(lines, ["t1", "t2"]), ["https://example.org/paper"], set())
+    result = agent_log.check({"session.jsonl": lines}, pushed(lines, ["t1", "t2"]), {}, ["https://example.org/paper"], set())
     assert result == {"toolCallCount": 2, "unanchoredToolCallCount": 0, "mismatchedAnchorCount": 0, "locationHitCount": 1, "contentHitCount": 0}
     edited = [lines[0], entry("user", {"type": "tool_result", "tool_use_id": "t1", "content": "edited"}), *lines[2:]]
-    assert agent_log.check({"session.jsonl": edited}, pushed(lines, ["t1", "t2"]), [], set())["mismatchedAnchorCount"] == 1
+    assert agent_log.check({"session.jsonl": edited}, pushed(lines, ["t1", "t2"]), {}, [], set())["mismatchedAnchorCount"] == 1
 
 
 def test_a_tool_call_without_an_anchor_is_counted():
     """hook が動いていない間の呼び出しは、止めずに、数として返す。"""
     lines = log()
-    result = agent_log.check({"session.jsonl": lines}, pushed(lines, ["t1"]), [], set())
+    result = agent_log.check({"session.jsonl": lines}, pushed(lines, ["t1"]), {}, [], set())
     assert result["toolCallCount"] == 2 and result["unanchoredToolCallCount"] == 1
 
 
-def run_hook(event, project, home, wait=True):
+def run_hook(event, project, home, wait=True, arguments=()):
     import subprocess
     import sys
 
     from lean_first_verification.observation import agent_log_hook
 
-    process = subprocess.Popen([sys.executable, agent_log_hook.__file__], stdin=subprocess.PIPE, text=True,
+    process = subprocess.Popen([sys.executable, agent_log_hook.__file__, *arguments], stdin=subprocess.PIPE, text=True,
                                env={"HOME": str(home), "PATH": "/usr/bin:/bin", "CLAUDE_PROJECT_DIR": str(project)})
     process.stdin.write(json.dumps(event))
     process.stdin.close()
@@ -147,14 +147,38 @@ def test_the_hook_pushes_the_new_lines_and_the_chain_head_to_the_origin_of_the_p
         run_hook({"session_id": "s", "transcript_path": str(transcript), "hook_event_name": "PreToolUse" if tool else "Stop", "tool_use_id": tool, "agent_id": agent},
                  project, home)
         transcript.write_bytes(b"".join(written))
-    logs, values = agent_log.read_branch(remote, "agent-log")
+    logs, values, starts = agent_log.read_branch(remote, "agent-log")
     assert [value["toolUseId"] for value in values] == ["t1", "t2", None]
     # 書きかけの行は、足さない。次の回に、書き終わってから足す
     assert values[0]["anchors"] == [{"transcript": "session.jsonl", "lineCount": 1, "head": list(chain_heads(lines[:1]))[-1]}]
     assert [anchor["transcript"] for anchor in values[1]["anchors"]] == ["session.jsonl", "agent-a1.jsonl"]
     assert values[1]["anchors"][0] == {"transcript": "session.jsonl", "lineCount": 3, "head": list(chain_heads(lines[:3]))[-1]}
     assert logs == {"session.jsonl": lines[:4], "agent-a1.jsonl": [lines[2]]}
-    assert agent_log.check(logs, values, [], set())["mismatchedAnchorCount"] == 0
+    assert agent_log.check(logs, values, starts, [], set())["mismatchedAnchorCount"] == 0
+
+
+def test_from_now_pushes_only_the_lines_after_the_start(tmp_path):
+    """--from-now では、最初の回は、その時点の行数と値だけを足す。中身は、その後の行から足し、値は、始まりの値から計算し直して合う。subagent のログは 1 行目から。"""
+    remote, project = make_project(tmp_path)
+    home = tmp_path / "home"
+    transcript = tmp_path / "session.jsonl"
+    subagent = tmp_path / "session" / "subagents" / "agent-a1.jsonl"
+    subagent.parent.mkdir(parents=True)
+    lines = log()
+    subagent.write_bytes(lines[0])
+    for tool, agent, written in [("t1", None, lines[:2]), ("t2", "a1", lines[:3]), (None, None, lines)]:
+        transcript.write_bytes(b"".join(written))
+        run_hook({"session_id": "s", "transcript_path": str(transcript), "hook_event_name": "PreToolUse" if tool else "Stop", "tool_use_id": tool, "agent_id": agent},
+                 project, home, arguments=["--from-now"])
+    logs, values, starts = agent_log.read_branch(remote, "agent-log")
+    assert starts == {"session.jsonl": {"transcript": "session.jsonl", "lineCount": 2, "head": list(chain_heads(lines[:2]))[-1]}}
+    assert logs == {"session.jsonl": lines[2:], "agent-a1.jsonl": [lines[0]]}
+    assert agent_log.check(logs, values, starts, [], set())["mismatchedAnchorCount"] == 0
+    # 始まりの前の行の道具の呼び出し（t1）は、数えない
+    assert agent_log.check(logs, values, starts, [], set())["toolCallCount"] == 2
+    # 始まりより後ろの行を書き換えると、合わなくなる
+    edited = {"session.jsonl": [lines[2], lines[3].replace(b"a page", b"b page")], "agent-a1.jsonl": [lines[0]]}
+    assert agent_log.check(edited, values, starts, [], set())["mismatchedAnchorCount"] == 1
 
 
 def test_rewriting_the_local_log_after_it_was_pushed_does_not_match(tmp_path):
@@ -166,9 +190,9 @@ def test_rewriting_the_local_log_after_it_was_pushed_does_not_match(tmp_path):
     run_hook({"session_id": "s", "transcript_path": str(transcript), "hook_event_name": "PreToolUse", "tool_use_id": "t1"}, project, tmp_path / "home")
     transcript.write_bytes(lines[0] + lines[1].replace(b"total 0", b"total 9") + lines[2] + lines[3])
     run_hook({"session_id": "s", "transcript_path": str(transcript), "hook_event_name": "PreToolUse", "tool_use_id": "t2"}, project, tmp_path / "home")
-    logs, values = agent_log.read_branch(remote, "agent-log")
+    logs, values, starts = agent_log.read_branch(remote, "agent-log")
     assert logs["session.jsonl"] == lines     # 積み上がっているのは、最初に足した行と、その後に増えた行
-    assert agent_log.check(logs, values, [], set())["mismatchedAnchorCount"] == 1
+    assert agent_log.check(logs, values, starts, [], set())["mismatchedAnchorCount"] == 1
 
 
 def test_a_hidden_string_is_not_pushed_and_makes_the_later_anchors_mismatch(tmp_path):
@@ -182,11 +206,11 @@ def test_a_hidden_string_is_not_pushed_and_makes_the_later_anchors_mismatch(tmp_
     for tool, written in [("t1", lines[:1]), ("t2", lines[:3]), (None, lines)]:
         transcript.write_bytes(b"".join(written))
         run_hook({"session_id": "s", "transcript_path": str(transcript), "hook_event_name": "PreToolUse" if tool else "Stop", "tool_use_id": tool}, project, home)
-    logs, values = agent_log.read_branch(remote, "agent-log")
+    logs, values, starts = agent_log.read_branch(remote, "agent-log")
     pushed_text = b"".join(logs["session.jsonl"])
     assert b"someone@example.org" not in pushed_text and b"mail [hidden] now" in pushed_text
     # 1 行目までの値は合う。伏せた 2 行目を含む値（3 行、4 行）は、合わない
-    assert [anchor["lineCount"] for anchor in agent_log.mismatched_anchors(logs, values)] == [3, 4]
+    assert [anchor["lineCount"] for anchor in agent_log.mismatched_anchors(logs, values, starts)] == [3, 4]
 
 
 def test_hooks_running_at_the_same_time_all_push(tmp_path):

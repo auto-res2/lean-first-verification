@@ -347,11 +347,11 @@ def agent_log_check(repository: str, mode: str, variable: str, locations: list[s
     unanchoredToolCallCount は、ログにある道具の呼び出しのうち、hook の値が付いていないものの数。rewriteCount は、ブランチの書き換えと削除の数。pushCountAfterRunStart は、実験の run の起動より後に、ブランチに足された数。どちらも、GitHub の操作の記録から取る。"""
     branch = agent_log_hook.LOG_BRANCH
     subprocess.run(["git", "fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"], check=True)
-    logs, pushed = agent_log.read_branch(Path("."), f"origin/{branch}")
+    logs, pushed, starts = agent_log.read_branch(Path("."), f"origin/{branch}")
     activities = [activity for page in json.loads(_gh("api", "--paginate", "--slurp", f"repos/{repository}/activity?ref={branch}&per_page=100"))
                   for activity in page]
     prepared = prepared_dataset(repository, mode, variable, dataset)
-    return agent_log.check(logs, pushed, locations, set(prepared.get("testRowSha256s", [])), set(prepared.get("testLineSha256s", []))) | {
+    return agent_log.check(logs, pushed, starts, locations, set(prepared.get("testRowSha256s", [])), set(prepared.get("testLineSha256s", []))) | {
         "rewriteCount": agent_log.rewrite_count(activities),
         "pushCountAfterRunStart": agent_log.push_count_after(activities, _evidence_run(repository, mode)["created_at"])}
 
@@ -360,7 +360,7 @@ def user_arxiv_ids(repository: str, mode: str, variable: str) -> list[str]:
     """agent のログの、利用者の発言にある arXiv の URL の、識別子と版（arXiv:<番号><版>）。重なりを除いて、順に並べる。"""
     branch = agent_log_hook.LOG_BRANCH
     subprocess.run(["git", "fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"], check=True)
-    logs, _ = agent_log.read_branch(Path("."), f"origin/{branch}")
+    logs, _, _ = agent_log.read_branch(Path("."), f"origin/{branch}")
     return agent_log.user_arxiv_ids([line for lines in logs.values() for line in lines])
 
 
@@ -368,7 +368,7 @@ def user_github_commits(repository: str, mode: str, variable: str) -> list[str]:
     """agent のログの、利用者の発言にある GitHub の commit の URL の、リポジトリと commit（github:<持ち主>/<名前>@<commit>）。重なりを除いて、順に並べる。"""
     branch = agent_log_hook.LOG_BRANCH
     subprocess.run(["git", "fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"], check=True)
-    logs, _ = agent_log.read_branch(Path("."), f"origin/{branch}")
+    logs, _, _ = agent_log.read_branch(Path("."), f"origin/{branch}")
     return agent_log.user_github_commits([line for lines in logs.values() for line in lines])
 
 

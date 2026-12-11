@@ -22,25 +22,32 @@ NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 STRUCT_FORMATS = {"|u1": "B", "|i1": "b", "<i2": "h", "<i4": "i", "<i8": "q", "<u2": "H", "<u4": "I", "<u8": "Q", "<f4": "f", "<f8": "d"}
 
 
-def read_branch(repository_directory: Path, reference: str) -> tuple[dict[str, list[bytes]], list[dict]]:
-    """ログのブランチから、積み上がったログ（名前 → 行）と、commit の文の値（古い順）を読む。"""
+def read_branch(repository_directory: Path, reference: str) -> tuple[dict[str, list[bytes]], list[dict], dict[str, dict]]:
+    """ログのブランチから、積み上がったログ（名前 → 行）と、commit の文の値（古い順）と、途中から始めたログの始まり（名前 → 行数とハッシュチェーンの値）を読む。"""
     git = lambda *arguments: subprocess.run(["git", "-C", str(repository_directory), *arguments], check=True, capture_output=True).stdout
     pushed = [json.loads(line) for line in git("log", "--reverse", "--format=%s", reference).decode().splitlines()]
     logs: dict[str, list[bytes]] = {}
+    starts: dict[str, dict] = {}
     with tarfile.open(fileobj=io.BytesIO(git("archive", reference))) as archive:
         # ファイルの名前は、最初の行の番号（桁をそろえてある）で始まるので、名前の順が、行の順
         for member in sorted(archive.getmembers(), key=lambda member: member.name):
-            if member.isfile() and member.name.startswith(LOGS + "/"):
+            if member.isfile() and member.name.startswith(LOGS + "/") and member.name.endswith("/start.json"):
+                starts[Path(member.name).parent.name] = json.loads(archive.extractfile(member).read())
+            elif member.isfile() and member.name.startswith(LOGS + "/"):
                 logs.setdefault(Path(member.name).parent.name, []).extend(
                     line + b"\n" for line in archive.extractfile(member).read().split(b"\n")[:-1])
-    return logs, pushed
+    return logs, pushed, starts
 
 
-def mismatched_anchors(logs: dict[str, list[bytes]], pushed: list[dict]) -> list[dict]:
-    """commit の文の値のうち、積み上がった行から計算し直した値と合わないもの。積み上がった行より長い行数を指す値も、合わないものとする。"""
-    heads = {name: [""] + list(chain_heads(lines)) for name, lines in logs.items()}
-    return [anchor for value in pushed for anchor in value["anchors"]
-            if not (anchor["lineCount"] < len(heads.get(anchor["transcript"], [""])) and heads.get(anchor["transcript"], [""])[anchor["lineCount"]] == anchor["head"])]
+def mismatched_anchors(logs: dict[str, list[bytes]], pushed: list[dict], starts: dict[str, dict]) -> list[dict]:
+    """commit の文の値のうち、積み上がった行から計算し直した値と合わないもの。積み上がった行より長い行数を指す値も、合わないものとする。
+    途中から始めたログは、始まりの値から計算し直す（始まりより前の行は、足されていないので、確かめない）。"""
+    heads = {}
+    for name in logs.keys() | starts.keys():
+        start = starts.get(name, {"lineCount": 0, "head": ""})
+        heads[name] = {start["lineCount"]: start["head"]} | {
+            start["lineCount"] + number: head for number, head in enumerate(chain_heads(logs.get(name, []), start["head"]), 1)}
+    return [anchor for value in pushed for anchor in value["anchors"] if heads.get(anchor["transcript"], {0: ""}).get(anchor["lineCount"]) != anchor["head"]]
 
 
 def _time(text: str) -> datetime:
@@ -145,7 +152,7 @@ def user_github_commits(lines: list[bytes]) -> list[str]:
     return sorted({f"github:{name}@{commit}" for text in _user_texts(lines) for name, commit in GITHUB_COMMIT_URL.findall(text)})
 
 
-def check(logs: dict[str, list[bytes]], pushed: list[dict], locations: list[str], blacklisted: set[str],
+def check(logs: dict[str, list[bytes]], pushed: list[dict], starts: dict[str, dict], locations: list[str], blacklisted: set[str],
           blacklisted_lines: set[str] = frozenset()) -> dict:
     """ログ（名前 → 行）と、hook が commit の文に書いた値から、照合の結果を作る。
 
@@ -153,6 +160,6 @@ def check(logs: dict[str, list[bytes]], pushed: list[dict], locations: list[str]
     calls = [call for lines in logs.values() for call in tool_calls(lines)]
     anchored = {value["toolUseId"] for value in pushed}
     unanchored = [call["id"] for call in calls if call["id"] not in anchored]
-    mismatched = mismatched_anchors(logs, pushed)
+    mismatched = mismatched_anchors(logs, pushed, starts)
     return {"toolCallCount": len(calls), "unanchoredToolCallCount": len(unanchored), "mismatchedAnchorCount": len(mismatched),
             "locationHitCount": len(location_hits(calls, locations)), "contentHitCount": len(content_hits(calls, blacklisted, blacklisted_lines))}
