@@ -32,5 +32,5 @@ jobs:
         working-directory: examples/scigym_v4/formal/lean
 
       - name: 宣言と主張をビルドする
-        run: lake build Declarations TargetClaims
+        run: lake build Declarations TargetClaims Judge
         working-directory: examples/scigym_v4/formal/lean

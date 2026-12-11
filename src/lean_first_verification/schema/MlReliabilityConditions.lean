@@ -256,31 +256,31 @@ structure SelectiveCheck where
   corrected : Bool
   deriving DecidableEq, Inhabited
 
-/-- 論文の照合の結果。source と mainClaim は、照合に使った、論文のファイルと、メインの主張の番号。buildCommit は、論文のビルドの run の commit。
-sourceMatchesBuildCommit は、ビルドに使った論文のファイルが、その commit のものと同じか。
-schemaMatchesVerificationOutput は、その commit のスキーマが、検証の workflow が出力したスキーマと同じか。
-embeddedValueChecksums と linkChecksums は、論文が使う埋め込みごとの、ビルドに使った定義の、書く文字と、リンクの先の SHA-256（埋め込みの名前との組）。
-schemaValueChecksums と sourceLineChecksums は、同じ名前について、その commit のスキーマから作り直した、書く文字と、元の行の URL の SHA-256。
-writtenNumbers は、本文（著者の欄と文献の一覧を除く）に、埋め込み以外で書かれた数。embeddedVerdicts と embeddedClaims は、判定と番号を埋め込んだ主張。
-nonTrueClaims は、メインの主張の下の主張のうち、判定が真でないもの。 -/
+/-- 論文の照合の結果。source は、論文のファイル。buildCommit は、論文のビルドの run の commit。
+sourceMatchesBuildCommit は、ビルドに使った論文のファイルが、その commit のものと同じか。judgedCommit は、判定の workflow の、終わった最新の run の commit。
+sentences は、論文の文ごとの、番号と、指す節（ツリーの T か C の名前）。節を 1 つだけ指す文だけが入る。
+unpointedSentences は、節を指さない文、2 つ以上指す文、ツリーに無い名前を指す文の番号。
+embeddedValueChecksums と judgedValueChecksums は、論文が使う埋め込みごとの、ビルドに使った定義の書く文字の SHA-256 と、
+判定の値のファイルから作り直した書く文字の SHA-256（埋め込みの名前との組）。writtenNumbers は、本文（著者の欄と文献の一覧を除く）に、埋め込み以外で書かれた数。
+falseNodes は、判定が偽の節。negatedSentences は、否定の形で書いた文（指す節の否定を述べる文）の番号。mainRewriteCount は、main の書き換え（force push）と削除の数。 -/
 structure PaperCheck where
   source : String
-  mainClaim : String
   buildCommit : String
   sourceMatchesBuildCommit : Bool
-  schemaMatchesVerificationOutput : Bool
+  judgedCommit : String
+  sentences : List (String × String)
+  unpointedSentences : List String
   embeddedValueChecksums : List (String × String)
-  schemaValueChecksums : List (String × String)
-  linkChecksums : List (String × String)
-  sourceLineChecksums : List (String × String)
+  judgedValueChecksums : List (String × String)
   writtenNumbers : List String
-  embeddedVerdicts : List String
-  embeddedClaims : List String
-  nonTrueClaims : List String
+  falseNodes : List String
+  negatedSentences : List String
+  mainRewriteCount : ℕ
   deriving DecidableEq, Inhabited
 
-/-- 論文についての、LLM の判定。verdict は、"same"（スキーマの意味のとおりに書かれている）、"different"、"inconclusive" のどれか。 -/
+/-- 論文の文ごとの、LLM の判定。verdict は、"same"（文が、指す節の Lean の式と値の意味のとおりに書かれている）、"different"、"inconclusive" のどれか。 -/
 structure PaperJudgement where
+  sentence : String
   verdict : String
   reason : String
   deriving DecidableEq, Inhabited
@@ -541,12 +541,12 @@ structure DeclaredStatisticalEvaluation where
   candidateCount : Option ℕ
   deriving DecidableEq, Inhabited
 
-/-- スキーマ。commit は、検証の結果を置いた commit。 -/
-structure Schema where
+/-- 判定の結果。commit は、判定の結果（ターゲット主張の Lean の式、値、判定）を置いた commit。 -/
+structure JudgedTargetClaims where
   commit : String
   deriving DecidableEq, Inhabited
 
-/-- 論文。source は、論文のファイル。mainClaim は、メインの主張の番号。 -/
+/-- 論文。source は、論文のファイル。mainClaim は、メインの主張（ツリーの根の T）の名前。 -/
 structure DeclaredPaper where
   source : String
   mainClaim : String
@@ -585,8 +585,9 @@ structure DeclaredUse where
   differences : List String
   deriving DecidableEq, Inhabited
 
-/-- 推論サーバーについて観測した値。 -/
+/-- 推論サーバーについて観測した値。address は、検証機構が起動した推論サーバーが応答した場所（scheme、住所、番号）。 -/
 structure ServerRecord where
+  address : String
   archive : ObservedFile
   command : List String
   parallelism : Parallelism
@@ -663,7 +664,7 @@ structure Record where
   modelStates : List ModelState
   selectiveChecks : List SelectiveCheck
   paperCheck : PaperCheck
-  paperJudgement : PaperJudgement
+  paperJudgements : List PaperJudgement
   literatureDownloads : List Literature
   literatureEntries : List LiteratureEntry
   literatureJudgements : List LiteratureJudgement
@@ -711,9 +712,6 @@ opaque ParsedFromArtifact {α : Type} (artifact : Artifact) (value : α) : Prop
 
 /-- Lean に渡すその値は、読んだ値を、機械的に直したものである。 -/
 opaque ConvertedMechanically {α : Type} (value : α) : Prop
-
-/-- 推論サーバーは、版、依存ライブラリの版、設定、デバイス、モデルの形式、指定したシードが同じなら、同じ乱数生成器を使い、同じ乱数を作る。 -/
-opaque ServerRandomReproducible : Prop
 
 /-- 図の場所 location から読んだ値は、記載 content と一致する。 -/
 opaque FigureValueRead (location content : String) : Prop
@@ -1312,7 +1310,7 @@ opaque parallelismRecorded (artifact : Artifact) : Prop
 opaque usageRecorded (artifact : Artifact) : Prop
 /-- artifact への記録条件（公理）：推論サーバーのプロセスの最大メモリ使用量は、終了時に観測され、artifact に記録される。 -/
 opaque maxMemoryRecorded (artifact : Artifact) : Prop
-/-- artifact への記録条件（公理）：推論サーバーが問い合わせに答えた値（コンテキスト長、リクエストの同時処理数、読み込んだモデルのファイルのパス）は、起動の後にプロセスの外で観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：推論サーバーが問い合わせに答えた値（応答した場所、コンテキスト長、リクエストの同時処理数、読み込んだモデルのファイルのパス）は、起動の後にプロセスの外で観測され、artifact に記録される。 -/
 opaque answerRecorded (artifact : Artifact) : Prop
 /-- artifact への記録条件（公理）：推論サーバーが読み込んだと答えたパスのファイルのチェックサムは、プロセスの外で観測され、artifact に記録される。 -/
 opaque loadedModelRecorded (artifact : Artifact) : Prop
@@ -1322,8 +1320,6 @@ opaque logRecorded (artifact : Artifact) : Prop
 abbrev parsed (record : Record) : Prop := ParsedFromArtifact record.artifact record.server ∧ ParsedFromArtifact record.artifact record.exchanges
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される。 -/
 abbrev converted (record : Record) : Prop := ConvertedMechanically record.server ∧ ConvertedMechanically record.exchanges
-/-- コードの条件（なし（計算の順番は観測できない））：浮動小数点の計算の順番は、実行ごとに同じである。 -/
-opaque floatingPointOrderFixed : Prop
 /-- 入力と出力の条件（Lean）：Lean に渡された、推論サーバーが読み込んだモデルのファイルのチェックサムは、ファイル Z のチェックサムと一致する。 -/
 abbrev loadedModelMatches (record : Record) (Z : ObservedFile) : Prop := record.server.loadedModelChecksum = Z.checksum
 /-- 入力と出力の条件（Lean）：Lean に渡されたモデルの入力のプロンプトは、中継が記録したリクエストのプロンプトに、宣言した chat template と思考の有無を当てたものと一致する。 -/
@@ -1369,7 +1365,6 @@ abbrev RunsInferenceServer (record : Record) (H : DeclaredInferenceServer) (Z : 
   ∧ RunsInferenceServer.maxMemoryRecorded record.artifact ∧ RunsInferenceServer.answerRecorded record.artifact
   ∧ RunsInferenceServer.loadedModelRecorded record.artifact ∧ RunsInferenceServer.logRecorded record.artifact
   ∧ DigestMatches record ∧ RunsInferenceServer.parsed record ∧ RunsInferenceServer.converted record
-  ∧ RunsInferenceServer.floatingPointOrderFixed
   ∧ RunsInferenceServer.loadedModelMatches record Z ∧ RunsInferenceServer.chatTemplateApplied record H
   ∧ RunsInferenceServer.noTruncation record ∧ RunsInferenceServer.processedCountMatches record
   ∧ RunsInferenceServer.archiveMatches record H ∧ RunsInferenceServer.commandMatches record H
@@ -1456,8 +1451,9 @@ abbrev modelMatches (record : Record) (F : DeclaredLlmCall) (M : String) : Prop 
 /-- 宣言一致の条件（Lean）：Lean に渡された推論サーバーの応答のサンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は、宣言と一致する。すべてのリクエストで同じである。 -/
 abbrev samplingMatches (record : Record) (F : DeclaredLlmCall) (θ : DeclaredLlmSettings) : Prop :=
   ∀ e ∈ record.exchangesOf F.function.name, e.status = 200 → e.sampling = θ.sampling
-/-- 宣言一致の条件（なし（提供元の側の記録が無い））：受け取ったレスポンスは、宣言したモデルが生成したものである。 -/
-opaque generatedByDeclaredModel (M : String) : Prop
+/-- 宣言一致の条件（Lean）：Lean に渡された関数 F のリクエストの送り先はすべて検証機構が起動した推論サーバーである。 -/
+abbrev sentToStartedServer (record : Record) (F : DeclaredLlmCall) : Prop :=
+  record.server.address ≠ "" ∧ ∀ e ∈ record.exchangesOf F.function.name, e.upstream.startsWith (record.server.address ++ "/") = true
 /-- リーク防止の条件（Lean）：Lean に渡されたリクエストのプロンプトに、正解のデータ（正解だけにある行）は含まれていない。 -/
 abbrev noAnswerInPrompts (record : Record) (F : DeclaredLlmCall) : Prop :=
   ∀ e ∈ record.exchangesOf F.function.name, e.answerLineCount = 0
@@ -1470,8 +1466,6 @@ abbrev seedMatches (record : Record) (F : DeclaredLlmCall) (θ : DeclaredLlmSett
 /-- 乱数の条件（Lean）：Lean に渡された、推論サーバーが返した版は、宣言と一致する。すべてのリクエストで同じである。 -/
 abbrev serverVersionMatches (record : Record) (F : DeclaredLlmCall) (θ : DeclaredLlmSettings) : Prop :=
   ∀ e ∈ record.exchangesOf F.function.name, e.status = 200 → e.serverVersion = θ.serverVersion
-/-- 乱数の条件（なし（推論サーバーの中の処理は観測できない））：推論サーバー（llama.cpp、TGI、vLLM、SGLang、Ollama）は、版、依存ライブラリの版、設定、デバイス、モデルの形式、指定したシードが同じなら、同じ乱数生成器を使い、同じ乱数を作る。 -/
-abbrev randomReproducible (θ : DeclaredLlmSettings) : Prop := θ.seed.isSome = true → ServerRandomReproducible
 end CallsLlm
 
 /-! ### 定義 -/
@@ -1486,9 +1480,9 @@ abbrev CallsLlm (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall)
   ∧ Specification.judgedSame record F.function.specification
   ∧ CallsLlm.responseWritesMatch record F ∧ CallsLlm.requestsMatch record F θ ∧ CallsLlm.promptReadsMatch record F
   ∧ CallsLlm.requestPromptsMatch record P F ∧ CallsLlm.writtenResponsesMatchRelay record F ∧ CallsLlm.callsMap record P F A
-  ∧ CallsLlm.modelMatches record F M ∧ CallsLlm.samplingMatches record F θ ∧ CallsLlm.generatedByDeclaredModel M
+  ∧ CallsLlm.modelMatches record F M ∧ CallsLlm.samplingMatches record F θ ∧ CallsLlm.sentToStartedServer record F
   ∧ CallsLlm.noAnswerInPrompts record F ∧ CallsLlm.requestCountMatches record F
-  ∧ CallsLlm.seedMatches record F θ ∧ CallsLlm.serverVersionMatches record F θ ∧ CallsLlm.randomReproducible θ
+  ∧ CallsLlm.seedMatches record F θ ∧ CallsLlm.serverVersionMatches record F θ
 
 /-! ## LLM の出力 -/
 
@@ -1772,30 +1766,34 @@ abbrev UsesEntry (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop 
 
 /-! ### 信頼性条件の定義 -/
 namespace WritesPaper
-/-- artifact への記録条件（GitHub）：論文の PDF は、workflow が、検証の結果を置いた commit でビルドしたものである。 -/
-abbrev builtFromVerifiedCommit (record : Record) (J : Schema) (W : DeclaredPaper) : Prop :=
-  record.paperCheck.source = W.source ∧ record.paperCheck.buildCommit = J.commit
-  ∧ record.paperCheck.sourceMatchesBuildCommit = true ∧ record.paperCheck.schemaMatchesVerificationOutput = true
-/-- 工程間の一致の条件（Lean）：Lean に渡された、論文に埋め込まれた値のチェックサムと、スキーマの値のチェックサムが一致する。 -/
+/-- artifact への記録条件（GitHub）：論文の PDF は判定の結果を置いた commit で workflow がビルドしたものである。 -/
+abbrev builtFromJudgedCommit (record : Record) (J : JudgedTargetClaims) (W : DeclaredPaper) : Prop :=
+  record.paperCheck.source = W.source ∧ record.paperCheck.buildCommit = J.commit ∧ record.paperCheck.judgedCommit = J.commit
+  ∧ record.paperCheck.sourceMatchesBuildCommit = true
+/-- 工程間の一致の条件（Lean）：Lean に渡された論文の各文はツリーの節（T か C）を 1 つ指す。 -/
+abbrev sentencesPointToNodes (record : Record) : Prop := record.paperCheck.sentences ≠ [] ∧ record.paperCheck.unpointedSentences = []
+/-- 工程間の一致の条件（Lean）：Lean に渡された論文に埋め込まれた値は判定の値のファイルの値と一致する。 -/
 abbrev embeddedValuesMatch (record : Record) : Prop :=
-  record.paperCheck.embeddedValueChecksums = record.paperCheck.schemaValueChecksums
-/-- 工程間の一致の条件（Lean）：Lean に渡された、論文の本文（著者の欄と文献の一覧を除く）にある、埋め込み以外で書かれた数の個数は、0 である。 -/
+  record.paperCheck.embeddedValueChecksums = record.paperCheck.judgedValueChecksums
+/-- 工程間の一致の条件（Lean）：Lean に渡された本文に埋め込み以外で書かれた数は 0 個である。 -/
 abbrev noWrittenNumbers (record : Record) : Prop := record.paperCheck.writtenNumbers = []
-/-- 工程間の一致の条件（Lean）：Lean に渡された、論文に埋め込まれた値のリンクの先のチェックサムは、検証の結果を置いた commit のスキーマの、その値の元の行の URL のチェックサムと一致する。 -/
-abbrev linksMatch (record : Record) : Prop := record.paperCheck.linkChecksums = record.paperCheck.sourceLineChecksums
-/-- 工程間の一致の条件（LLM as a judge）：LLM as a judge は、論文が、スキーマ（主張の Lean の式、値、判定）の意味のとおりに書かれていると判定した。 -/
-abbrev judgedSame (record : Record) : Prop := record.paperJudgement.verdict = "same"
-/-- チェリーピックの条件（Lean）：Lean に渡された、論文に埋め込まれた値は、宣言したメインの主張の判定と、判定が真でない主張の番号を、すべて含む。 -/
-abbrev verdictsIncluded (record : Record) (W : DeclaredPaper) : Prop :=
-  record.paperCheck.mainClaim = W.mainClaim ∧ W.mainClaim ∈ record.paperCheck.embeddedVerdicts
-  ∧ ∀ c ∈ record.paperCheck.nonTrueClaims, c ∈ record.paperCheck.embeddedClaims
+/-- 工程間の一致の条件（LLM as a judge）：LLM as a judge は各文が指す節の意味のとおりに書かれていると判定した。 -/
+abbrev judgedSame (record : Record) : Prop :=
+  ∀ s ∈ record.paperCheck.sentences, ∃ j ∈ record.paperJudgements, j.sentence = s.1 ∧ j.verdict = "same"
+/-- チェリーピックの条件（Lean）：Lean に渡された論文の文にメインの主張を指す文がある。 -/
+abbrev mainClaimStated (record : Record) (W : DeclaredPaper) : Prop := ∃ s ∈ record.paperCheck.sentences, s.2 = W.mainClaim
+/-- チェリーピックの条件（Lean）：Lean に渡された偽の節を指す文は否定の形で書かれている。 -/
+abbrev falseNodesNegated (record : Record) : Prop :=
+  ∀ s ∈ record.paperCheck.sentences, s.2 ∈ record.paperCheck.falseNodes → s.1 ∈ record.paperCheck.negatedSentences
+/-- チェリーピックの条件（GitHub）：main は書き換えられていない（force push と削除が 0 回）。 -/
+abbrev mainNotRewritten (record : Record) : Prop := record.paperCheck.mainRewriteCount = 0
 end WritesPaper
 
 /-! ### 定義 -/
-/-- スキーマ J（主張の Lean の式、値、判定）から、論文 W を作る。 -/
-abbrev WritesPaper (record : Record) (J : Schema) (W : DeclaredPaper) : Prop :=
-  L01 record ∧ WritesPaper.builtFromVerifiedCommit record J W ∧ WritesPaper.embeddedValuesMatch record
-  ∧ WritesPaper.noWrittenNumbers record ∧ WritesPaper.linksMatch record ∧ WritesPaper.judgedSame record
-  ∧ WritesPaper.verdictsIncluded record W
+/-- 判定の結果 J（ターゲット主張の Lean の式、値、判定）から、論文 W を作る。 -/
+abbrev WritesPaper (record : Record) (J : JudgedTargetClaims) (W : DeclaredPaper) : Prop :=
+  L01 record ∧ WritesPaper.builtFromJudgedCommit record J W ∧ WritesPaper.sentencesPointToNodes record
+  ∧ WritesPaper.embeddedValuesMatch record ∧ WritesPaper.noWrittenNumbers record ∧ WritesPaper.judgedSame record
+  ∧ WritesPaper.mainClaimStated record W ∧ WritesPaper.falseNodesNegated record ∧ WritesPaper.mainNotRewritten record
 
 end MlReliabilityConditions

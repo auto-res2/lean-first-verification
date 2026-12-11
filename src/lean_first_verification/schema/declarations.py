@@ -11,7 +11,7 @@ LEAN = FORMAL / "lean"
 DECLARATIONS = LEAN / "Declarations.lean"
 TARGET_CLAIMS = LEAN / "TargetClaims.lean"
 # 検証機構が持ち、実験リポジトリの formal/lean に写す Lean のファイル
-MECHANISM_FILES = ("MlReliabilityConditions.lean", "SpecificationTemplate.lean")
+MECHANISM_FILES = ("MlReliabilityConditions.lean", "SpecificationTemplate.lean", "Judge.lean")
 SPECIFICATION = re.compile(r"^\s*(?:noncomputable\s+)?def\s+(\w+)\s*:\s*Specification\s*:=", re.M)
 
 

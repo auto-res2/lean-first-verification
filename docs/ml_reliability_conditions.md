@@ -510,13 +510,12 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | 推論サーバーの並列数（スレッド数、プロセス数、使う GPU の数）は、起動時に推論サーバーのプロセスに渡され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.parallelismRecorded` |
 | 〃 | 推論サーバーのプロセスの実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数、メモリ使用量）は、実行中に観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.usageRecorded` |
 | 〃 | 推論サーバーのプロセスの最大メモリ使用量は、終了時に観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.maxMemoryRecorded` |
-| 〃 | 推論サーバーが問い合わせに答えた値（コンテキスト長、リクエストの同時処理数、読み込んだモデルのファイルのパス）は、起動の後にプロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.answerRecorded` |
+| 〃 | 推論サーバーが問い合わせに答えた値（応答した場所、コンテキスト長、リクエストの同時処理数、読み込んだモデルのファイルのパス）は、起動の後にプロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.answerRecorded` |
 | 〃 | 推論サーバーが読み込んだと答えたパスのファイルのチェックサムは、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.loadedModelRecorded` |
 | 〃 | 推論サーバーの出力のうち、リクエストの処理の終わりの行は、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.logRecorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `RunsInferenceServer.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `RunsInferenceServer.converted` |
-| コードの条件 | 浮動小数点の計算の順番は、実行ごとに同じである | なし（計算の順番は観測できない） | `RunsInferenceServer.floatingPointOrderFixed` |
 | 入力と出力の条件 | Lean に渡された、推論サーバーが読み込んだモデルのファイルのチェックサムは、ファイル Z のチェックサムと一致する | Lean | `RunsInferenceServer.loadedModelMatches` |
 | 〃 | Lean に渡されたモデルの入力のプロンプトは、中継が記録したリクエストのプロンプトに、宣言した chat template と思考の有無を当てたものと一致する | Lean | `RunsInferenceServer.chatTemplateApplied` |
 | 〃 | Lean に渡された、推論サーバーがコンテキスト長に達して生成を打ち切ったレスポンスの数は、0 である | Lean | `RunsInferenceServer.noTruncation` |
@@ -599,12 +598,11 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | Lean に渡された、関数 F が書き込んだレスポンスは、レスポンス A と一致する | Lean | `CallsLlm.callsMap` |
 | 宣言一致の条件 | Lean に渡されたレスポンスのモデルの名前は、宣言と一致する | Lean | `CallsLlm.modelMatches` |
 | 〃 | Lean に渡された推論サーバーの応答のサンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は、宣言と一致する。すべてのリクエストで同じである | Lean | `CallsLlm.samplingMatches` |
-| 〃 | 受け取ったレスポンスは、宣言したモデルが生成したものである | なし（提供元の側の記録が無い） | `CallsLlm.generatedByDeclaredModel` |
+| 〃 | Lean に渡された関数 F のリクエストの送り先はすべて検証機構が起動した推論サーバーである | Lean | `CallsLlm.sentToStartedServer` |
 | リーク防止の条件 | Lean に渡されたリクエストのプロンプトに、正解のデータ（正解だけにある行）は含まれていない | Lean | `CallsLlm.noAnswerInPrompts` |
 | チェリーピックの条件 | Lean に渡された呼び出しの数は、失敗した呼び出しも含めて、宣言した数と一致する | Lean | `CallsLlm.requestCountMatches` |
 | 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `CallsLlm.seedMatches` |
 | 〃 | Lean に渡された、推論サーバーが返した版は、宣言と一致する。すべてのリクエストで同じである | Lean | `CallsLlm.serverVersionMatches` |
-| 〃 | 推論サーバー（llama.cpp、TGI、vLLM、SGLang、Ollama）は、版、依存ライブラリの版、設定、デバイス、モデルの形式、指定したシードが同じなら、同じ乱数生成器を使い、同じ乱数を作る | なし（推論サーバーの中の処理は観測できない） | `CallsLlm.randomReproducible` |
 
 ### LLM の出力
 
@@ -806,19 +804,21 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 ### 論文の作成
 
-**定義**: スキーマ J（主張の Lean の式、値、判定）から、論文 W を作る（Lean: `WritesPaper record J W`）
+**定義**: 判定の結果 J（ターゲット主張の Lean の式、値、判定）から、論文 W を作る（Lean: `WritesPaper record J W`）
 
 | 変数 | 役割 | Lean の型 | 中身 |
 |---|---|---|---|
-| J | 入力 | `Schema` | 検証の結果を置いた commit のスキーマ |
-| W | 宣言 | `DeclaredPaper` | 論文のファイル、メインの主張 |
+| J | 入力 | `JudgedTargetClaims` | 判定の結果を置いた commit |
+| W | 宣言 | `DeclaredPaper` | 論文のファイル、メインの主張（ツリーの根の T） |
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
 | 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
-| artifact への記録条件 | 論文の PDF は、workflow が、検証の結果を置いた commit でビルドしたものである | GitHub | `WritesPaper.builtFromVerifiedCommit` |
-| 工程間の一致の条件 | Lean に渡された、論文に埋め込まれた値のチェックサムと、スキーマの値のチェックサムが一致する | Lean | `WritesPaper.embeddedValuesMatch` |
-| 〃 | Lean に渡された、論文の本文（著者の欄と文献の一覧を除く）にある、埋め込み以外で書かれた数の個数は、0 である | Lean | `WritesPaper.noWrittenNumbers` |
-| 〃 | Lean に渡された、論文に埋め込まれた値のリンクの先のチェックサムは、検証の結果を置いた commit のスキーマの、その値の元の行の URL のチェックサムと一致する | Lean | `WritesPaper.linksMatch` |
-| 〃 | LLM as a judge は、論文が、スキーマ（主張の Lean の式、値、判定）の意味のとおりに書かれていると判定した | LLM as a judge | `WritesPaper.judgedSame` |
-| チェリーピックの条件 | Lean に渡された、論文に埋め込まれた値は、宣言したメインの主張の判定と、判定が真でない主張の番号を、すべて含む | Lean | `WritesPaper.verdictsIncluded` |
+| artifact への記録条件 | 論文の PDF は判定の結果を置いた commit で workflow がビルドしたものである | GitHub | `WritesPaper.builtFromJudgedCommit` |
+| 工程間の一致の条件 | Lean に渡された論文の各文はツリーの節（T か C）を 1 つ指す | Lean | `WritesPaper.sentencesPointToNodes` |
+| 〃 | Lean に渡された論文に埋め込まれた値は判定の値のファイルの値と一致する | Lean | `WritesPaper.embeddedValuesMatch` |
+| 〃 | Lean に渡された本文に埋め込み以外で書かれた数は 0 個である | Lean | `WritesPaper.noWrittenNumbers` |
+| 〃 | LLM as a judge は各文が指す節の意味のとおりに書かれていると判定した | LLM as a judge | `WritesPaper.judgedSame` |
+| チェリーピックの条件 | Lean に渡された論文の文にメインの主張を指す文がある | Lean | `WritesPaper.mainClaimStated` |
+| 〃 | Lean に渡された偽の節を指す文は否定の形で書かれている | Lean | `WritesPaper.falseNodesNegated` |
+| 〃 | main は書き換えられていない（force push と削除が 0 回） | GitHub | `WritesPaper.mainNotRewritten` |

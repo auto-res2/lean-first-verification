@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -100,7 +101,13 @@ def _prepare_parquet(dataset: dict, mode: str) -> dict:
                        if len(line.strip()) >= MINIMUM_TEST_LINE_LENGTH and line.strip() not in given}
     return {"name": dataset["name"], "location": location, "checksum": hashlib.sha256(path.read_bytes()).hexdigest(),
             "fields": [{"name": field.name, "type": str(field.type), "count": table.num_rows, "shape": []} for field in table.schema],
+            "path": str(path), "folder": str(path.parent), "rows": [row_sha256(list(row.values())) for row in table.to_pylist()],
             "testLineSha256s": sorted(hashlib.sha256(line.encode()).hexdigest() for line in test_lines)}
+
+
+def row_sha256(values: list) -> str:
+    """表の 1 行の値（列の順）を、決まった形の JSON に直したものの SHA-256。実験コードが返した行と、同じ取り方で比べる。"""
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
 def _prepare_npz(dataset: dict, mode: str) -> dict:
@@ -319,6 +326,8 @@ def _start_inference_server(server: dict) -> tuple[subprocess.Popen, dict]:
                 started.kill()
                 sys.exit("推論サーバーが、時間内に応答しなかった")
             time.sleep(0.1)
+    ready = urllib.parse.urlsplit(server["ready_url"])
+    record["address"] = f"{ready.scheme}://{ready.netloc}"
     record["queries"] = {name: json.loads(urllib.request.urlopen(url, timeout=60).read()) for name, url in server["queries"].items()}
     loaded = Path(_at(record["queries"], server["loaded_model_keys"]))
     record["loadedModel"] = {"path": str(loaded), "checksum": _checksum(loaded)}
