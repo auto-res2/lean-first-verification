@@ -12,7 +12,7 @@ import subprocess
 from fractions import Fraction
 from pathlib import Path
 
-from ..schema.declarations import FORMAL, TARGET_CLAIMS
+from ..schema.declarations import DECLARATIONS, FORMAL, TARGET_CLAIMS
 from . import github, llm_judge
 
 BUILD_WORKFLOW = "build_paper.yml"
@@ -27,10 +27,11 @@ COMMENT = re.compile(r"(?<!\\)%.*$", re.M)
 ABSTRACT = re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", re.S)
 BIBLIOGRAPHY = re.compile(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", re.S)
 STRUCTURAL = re.compile(r"\\(?:begin|end|section\*?|subsection\*?|cite|ref|label|maketitle|input|vspace|hspace)(?:\[[^\]]*\])?(?:\{[^{}]*\})*")
+CONDITION = re.compile(r"/-- ((?:(?!-/).)*?) -/\s*abbrev (\w+) \(record : Record\)", re.S)
 DECIMALS = 4
 SENTENCE_INSTRUCTION = """You check the sentences of a research paper against the target claims they point to.
-The target claims are written in Lean 4. Each sentence points to one node of the claim tree: a target claim (a definition named T…),
-or a reliability condition (C) applied inside one of them. The node is named by its path from the root, for example T0/T3/TBranch/CallsLlm.
+The target claims are written in Lean 4, with the declared values they use. Each sentence points to one node of the claim tree: a target claim
+(a definition named T…, explained by the comment above it), or a reliability condition (C) applied inside one of them (explained by its definition). The node is named by its path from the root, for example T0/T3/TBranch/CallsLlm.
 For each node you are given its verdict (true, false, or undetermined). A sentence that points to a false node must state the negation.
 Decide for each sentence whether it says what its node says (with the values embedded), and nothing that the node does not say.
 Answer with one JSON object and nothing else, with one entry per sentence number: {"1": {"verdict": "...", "reason": "..."}, ...}.
@@ -136,10 +137,18 @@ def _latest_build(repository: str) -> dict:
     return runs["workflow_runs"][0]
 
 
+def condition_definitions(names: set[str]) -> str:
+    """木に現れる C の、定義の説明（ML研究の信頼性条件の、定義の doc コメント）。"""
+    text = (Path(__file__).parent.parent / "schema" / "MlReliabilityConditions.lean").read_text(encoding="utf-8")
+    return "\n".join(f"{name}: {' '.join(doc.split())}" for doc, name in CONDITION.findall(text) if name in names)
+
+
 def sentence_judgements(model: str, pointed: list[tuple[str, str, bool]], verdicts: dict[str, str], values: dict, claims: str) -> list[dict]:
     """文ごとの、LLM の判定（文、判定、理由）。文の埋め込みは、値に置き換えて見せる。"""
     shown = [(VALUE.sub(lambda match: value_text(values, match[1]), text), node) for text, node, _ in pointed]
-    question = (f"Target claims (Lean 4):\n\n{claims}\n\nVerdicts of the nodes:\n\n"
+    conditions = condition_definitions({re.sub(r"\[\d+\]$", "", node.rsplit("/", 1)[-1]) for node in verdicts})
+    question = (f"Target claims and declarations (Lean 4):\n\n{claims}\n\nDefinitions of the reliability conditions (C) in the tree:\n\n{conditions}"
+                "\n\nVerdicts of the nodes:\n\n"
                 + "\n".join(f"{node}: {verdict}" for node, verdict in verdicts.items())
                 + "\n\nSentences:\n\n" + "\n".join(f"{number}. [{node}] {text}" for number, (text, node) in enumerate(shown, 1)))
     answer = llm_judge.read_answer(llm_judge._answer(model, SENTENCE_INSTRUCTION, question), tuple(str(n) for n in range(1, len(shown) + 1)))
@@ -170,5 +179,5 @@ def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, li
              "judgedValueChecksums": [(key, _sha(value_text(values, key))) for key in keys],
              "writtenNumbers": written_numbers(source), "falseNodes": sorted(node for node, verdict in verdicts.items() if verdict == "false"),
              "negatedSentences": [text for text, _, negated in pointed if negated], "mainRewriteCount": rewrite_count(activities)}
-    claims = _git("show", f"{judged_commit}:{TARGET_CLAIMS.as_posix()}")
+    claims = "\n\n".join(_git("show", f"{judged_commit}:{path.as_posix()}") for path in (DECLARATIONS, TARGET_CLAIMS))
     return check, sentence_judgements(model, pointed, verdicts, values, claims)
