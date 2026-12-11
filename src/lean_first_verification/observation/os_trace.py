@@ -427,7 +427,9 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
             function, file, qualified_name, shape = entry_table[place]
             thread_state, frame = trampoline_arguments(registers)
             step_over_entry(thread, registers, place, shape)
-            call = {"function": function, "file": os.path.relpath(file, start), "process": process, "thread": thread, "arguments": None}
+            # eventsBefore と eventsAfter は、呼び出しの間に記録した操作（events の番号の範囲）。どの呼び出しが読み書きしたかを、これで引く
+            call = {"function": function, "file": os.path.relpath(file, start), "process": process, "thread": thread, "arguments": None,
+                    "eventsBefore": len(events)}
             if process not in minors:
                 minors[process] = python_minor(thread)
             contents, names = minors[process] in (12, 13), parameters.get((process, place))
@@ -461,6 +463,7 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
             # fork の前に始まった呼び出し（子プロセスには、記録が無い）は、飛ばす
             if stack and calls[stack[-1]]["function"] == function:
                 call = calls[stack.pop()]
+                call["eventsAfter"] = len(events)
                 if address == 0:
                     call["raised"] = True
                 else:

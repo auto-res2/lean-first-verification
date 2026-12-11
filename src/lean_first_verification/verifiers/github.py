@@ -356,6 +356,28 @@ def agent_log_check(repository: str, mode: str, variable: str, locations: list[s
         "pushCountAfterRunStart": agent_log.push_count_after(activities, _evidence_run(repository, mode)["created_at"])}
 
 
+def agent_log_record(repository: str, mode: str, locations: list[str], prepared: list[dict]) -> dict:
+    """agent のログの照合の結果（Lean の AgentLogCheck の形）。locations は場所のブラックリスト、prepared はデータの用意の記録（中身のブラックリスト）。"""
+    branch = agent_log_hook.LOG_BRANCH
+    subprocess.run(["git", "fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"], check=True)
+    logs, pushed, starts = agent_log.read_branch(Path("."), f"origin/{branch}")
+    activities = [activity for page in json.loads(_gh("api", "--paginate", "--slurp", f"repos/{repository}/activity?ref={branch}&per_page=100"))
+                  for activity in page]
+    rows = {row for entry in prepared for row in entry.get("testRowSha256s", [])}
+    lines = {line for entry in prepared for line in entry.get("testLineSha256s", [])}
+    counted = agent_log.check(logs, pushed, starts, locations, rows, lines)
+    calls = [call for log_lines in logs.values() for call in agent_log.tool_calls(log_lines)]
+    return {"toolCallCount": counted["toolCallCount"], "unanchoredToolCallCount": counted["unanchoredToolCallCount"],
+            "mismatchedAnchorCount": counted["mismatchedAnchorCount"], "rewriteCount": agent_log.rewrite_count(activities),
+            "pushCountAfterRunStart": agent_log.push_count_after(activities, _evidence_run(repository, mode)["created_at"]),
+            "checkedLocations": locations, "checkedRowHashes": sorted(rows | lines),
+            "locationHits": sorted({hit["location"] for hit in agent_log.location_hits(calls, locations)}),
+            # 中身の行が戻り値に現れたら、どの場所のものかは分けられないので、ブラックリストの場所をすべて挙げる
+            "contentHits": locations if agent_log.content_hits(calls, rows, lines) else [],
+            "searchResults": agent_log.search_results(calls), "retrievalsOutsideSearch": agent_log.retrievals_outside_search(calls),
+            "userUrls": agent_log.user_arxiv_ids([line for log_lines in logs.values() for line in log_lines])}
+
+
 def user_arxiv_ids(repository: str, mode: str, variable: str) -> list[str]:
     """agent のログの、利用者の発言にある arXiv の URL の、識別子と版（arXiv:<番号><版>）。重なりを除いて、順に並べる。"""
     branch = agent_log_hook.LOG_BRANCH

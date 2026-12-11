@@ -126,6 +126,31 @@ ARXIV_URL = re.compile(r"arxiv\.org/(?:abs|pdf|e-print)/(\d{4}\.\d{4,5}(?:v\d+)?
 GITHUB_COMMIT_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/(?:tree|blob|commit)/([0-9a-f]{40})")
 
 
+# 識別子（版があれば版も）。arXiv の URL か、「arXiv:」を付けた書き方
+ARXIV_MENTION = re.compile(r"(?:arxiv\.org/(?:abs|pdf|e-print)/|arXiv:\s?)(\d{4}\.\d{4,5}(?:v\d+)?)", re.I)
+SEARCH_TOOL_PREFIX = "mcp__airas__search"
+
+
+def search_results(calls: list[dict]) -> list[str]:
+    """検索の MCP ツール（AIRAS の検索）の戻り値にある文献（arXiv:<識別子><版>）。"""
+    return sorted({f"arXiv:{identifier}" for call in calls if call["name"].startswith(SEARCH_TOOL_PREFIX)
+                   for identifier in ARXIV_MENTION.findall(call["result"])})
+
+
+def retrievals_outside_search(calls: list[dict]) -> int:
+    """検索の MCP ツールを通さずに、文献（arXiv）を取りに行った道具の呼び出しの数（WebFetch、取得の subagent、Bash の curl と wget）。"""
+    def retrieves(call: dict) -> bool:
+        text = json.dumps(call["input"], ensure_ascii=False)
+        if "arxiv.org" not in text:
+            return False
+        if call["name"] == "WebFetch":
+            return True
+        if call["name"] == "Agent":
+            return call["input"].get("subagent_type") == "web-fetch"
+        return call["name"] == "Bash" and bool(re.search(r"\b(?:curl|wget)\b[^\n]*arxiv\.org", call["input"].get("command", "")))
+    return sum(retrieves(call) for call in calls)
+
+
 def _user_texts(lines: list[bytes]) -> list[str]:
     """ログの、利用者の発言（道具の戻り値ではないもの）の文。"""
     texts = []
