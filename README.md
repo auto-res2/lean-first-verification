@@ -22,14 +22,15 @@ Lean を正本にした、形式化ファーストの研究の検証機構。実
 ```sh
 python -m lean_first_verification run full|sanity      # 宣言（Declarations.lean の declaredCommit）が指定する commit を取り出し、その中身だけで実験を実行する
 python -m lean_first_verification execute full|sanity  # データを用意し、実験を実行し、観測したものを run-output/ に集める
-python -m lean_first_verification lean                 # 辞書と仕様のテンプレートを、formal/lean に写す
+python -m lean_first_verification lean                 # 辞書と仕様のテンプレートと判定のコマンドを、formal/lean に写す
+python -m lean_first_verification verify full|sanity <リポジトリ> <根の T> <LLM as a judge の LLM> <工程をつなぐファイル>
+                                                       # 記録を組んで formal/lean/Values.lean に書き、根の T の木を判定して formal/judgement.json に書く
 ```
 
 ## まだ移していないもの
 
 | もの | 理由 |
 |---|---|
-| 判定（`verify`。検証器の値から Lean の値のファイルを作り、主張を判定する） | claims.json の変数ごとの問い合わせの代わりに、記録（`Record`）の欄から問い合わせを決める部分が要る |
 | 論文（`paper.py`、論文の LLM の判定）、引用する研究との照合（`cited.py`） | 判定の後 |
 
 AIRAS と airas-template に移すときのメモは [docs/airas_port.md](docs/airas_port.md)。

@@ -48,6 +48,7 @@ Python の側は、これらを、ファイルの文字から正規表現で読�
 | `datasets` | データ。`kind` が `parquet` なら表、無ければ npz | [observation/run.md](observation/run.md) |
 | `inference_server` | 自前の推論サーバー（配布物、モデルのファイル、実行コマンド、並列数、問い合わせ、残すログの行の形）。無ければ、起動しない | [observation/inference_server.md](observation/inference_server.md) |
 | `llm_proxy` | LLM の API との通信の中継 | [observation/llm_proxy.md](observation/llm_proxy.md) |
+| `literature` | 実験の前に取得する文献（識別子と版 `source`、取得元 `url`）。artifact の `literature/` に置き、`literature.json` に SHA-256 を記録する | [verifiers/record.md](verifiers/record.md) |
 | `outputs` | artifact に入れる、実験の出力（ファイルかフォルダ）。書き込みも見る | [observation/run.md](observation/run.md)、[observation/os_trace.md](observation/os_trace.md) |
 | `watch_writes`、`watch_reads` | 書き込みと、読むために開くことを、OS の観測で見るファイルかフォルダ | [observation/os_trace.md](observation/os_trace.md) |
 

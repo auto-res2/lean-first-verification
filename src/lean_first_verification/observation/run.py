@@ -249,6 +249,26 @@ def _parallelism_variables(parallelism: dict) -> dict[str, str]:
         "CUDA_VISIBLE_DEVICES": ",".join(str(n) for n in range(parallelism["gpuCount"]))}
 
 
+def literature_file_name(source: str) -> str:
+    """文献のファイルの、artifact の literature/ の中での名前。"""
+    return re.sub(r"[^\w.-]", "_", source)
+
+
+def _fetch_literature(literature: list[dict]) -> list[dict]:
+    """宣言した文献（execution.json の literature。識別子と版 source、取得元 url）を取得し、artifact の literature/ に置く。
+    記録は、識別子と版、取得元、ファイルの SHA-256。"""
+    records = []
+    for entry in literature:
+        request = urllib.request.Request(entry["url"], headers={"User-Agent": "lean-first-verification"})
+        with urllib.request.urlopen(request, timeout=300) as response:
+            data = response.read()
+        path = RUN_OUTPUT / "literature" / literature_file_name(entry["source"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        records.append({"source": entry["source"], "location": entry["url"], "checksum": hashlib.sha256(data).hexdigest()})
+    return records
+
+
 def _download(location: str, path: Path) -> str:
     """URL かパスから、ファイルを取得する。取得したものの SHA-256 を返す。"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -369,6 +389,7 @@ def execute(mode: str) -> None:
     shutil.rmtree(RUN_OUTPUT, ignore_errors=True)
     RUN_OUTPUT.mkdir()
     _write("prepared.json", [_prepare_dataset(dataset, mode) for dataset in config["datasets"]])
+    _write("literature.json", _fetch_literature(config.get("literature", [])))
     subprocess.run(config["setup_command"], check=True)
 
     # 並列数は、スレッドの数を決める環境変数と、使える GPU の指定で渡す

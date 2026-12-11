@@ -5,7 +5,7 @@
   引数のうち、値が数、文字列、真偽、None のものは設定値（JSON の表記）。ほかは、渡された値（並びは要素に分ける）。
   戻り値も、並びは要素に分ける。（列の名前、値）の組の並びは、表や辞書の 1 行として分けない（項目の名前と、値の並びの SHA-256 を持つ）。
   読んだファイル（中身をすべて読んだもの）と書いたファイルは、その呼び出しの間に、その関数が読み書きしたもの。
-- メモリの値の場所は「memory:<番地>」。同じ値（同じ番地）が、どの呼び出しに渡ったかを、場所で追える。
+- メモリの値の場所は「memory」。中身（SHA-256、数、項目の名前）で追う。関数の入口の検査（pydantic など）で値が写し直されても、同じ値として追える。
   ファイルの値の場所は、リポジトリの一番上からのパス。中身の SHA-256 は、artifact の実験の出力（outputs/）か、データの用意の記録から取る。
 - やりとり（exchanges）は、中継の記録。送った関数は、リクエストのプロンプトと同じ中身のファイルを読んだ呼び出しの関数。
 - プロンプトのひな形の照合は、引数 template と placeholder を受ける関数ごと。データの行のどれかの値を、印に入れたものと、書いたプロンプトを比べる。
@@ -21,80 +21,27 @@ from pathlib import Path
 
 import jinja2.sandbox
 
-from ..observation.run import row_sha256
+from ..observation.run import literature_file_name, row_sha256
 from ..schema import declarations
-from . import behavior, code_location, configuration, github, llm_judge, specification, types, value_range
+from . import behavior, code_location, configuration, github, literature, llm_judge, specification, types, value_range
 
 EMPTY = hashlib.sha256(b"").hexdigest()
 SCALARS = ("NoneType", "bool", "int", "float", "str")
 
-# Lean の構造体の欄と型（ML研究の信頼性条件と同じ順）
-STRUCTURES = {
-    "Artifact": [("digest", "String")],
-    "Field": [("name", "String"), ("type", "String"), ("count", "ℕ"), ("shape", "List ℕ")],
-    "ObservedDatasetFile": [("location", "String"), ("checksum", "String"), ("fields", "List Field"), ("path", "String"), ("folder", "String"),
-                            ("rows", "List String")],
-    "ObservedFile": [("location", "String"), ("checksum", "String")],
-    "ObservedCode": [("language", "String"), ("dependencies", "List (String × String)"), ("gitDependencies", "List (List String)"),
-                     ("setupCommand", "List String"), ("command", "List String"), ("environmentVariables", "List (String × String)")],
-    "ObservedValue": [("location", "String"), ("checksum", "Option String"), ("number", "Option ℚ"), ("fields", "List String")],
-    "Call": [("function", "String"), ("settings", "List (String × String)"), ("numericSettings", "List (String × ℚ)"),
-             ("arguments", "List ObservedValue"), ("returned", "List ObservedValue"), ("raised", "Bool"), ("reads", "List ObservedValue"),
-             ("writes", "List ObservedValue"), ("seed", "Option ℕ"), ("generator", "Option String")],
-    "FolderOperation": [("operation", "String"), ("folder", "String"), ("function", "String"), ("fileCount", "ℕ")],
-    "SpecificationCheck": [("built", "Bool"), ("declarationsOutsideLibrary", "List String"), ("namesMissingFromLibrary", "List String")],
-    "TypeCheck": [("verdict", "String"), ("reason", "String")],
-    "RangeCheck": [("verdict", "String"), ("reason", "String"), ("notChecked", "List String")],
-    "ConfigurationCheck": [("missingFromCode", "List String"), ("outsideConfiguration", "List String"), ("forwardedToJudge", "List String")],
-    "BehaviorCheck": [("hiddenFailures", "List String"), ("undeclaredSideEffects", "List String")],
-    "CodeJudgement": [("verdict", "String"), ("reason", "String")],
-    "CodeCheck": [("specification", "String"), ("specificationCheck", "SpecificationCheck"), ("codeLocationFound", "Bool"),
-                  ("typeCheck", "TypeCheck"), ("rangeCheck", "RangeCheck"), ("configurationCheck", "ConfigurationCheck"),
-                  ("behaviorCheck", "BehaviorCheck"), ("judgement", "CodeJudgement")],
-    "AgentLogCheck": [("toolCallCount", "ℕ"), ("unanchoredToolCallCount", "ℕ"), ("mismatchedAnchorCount", "ℕ"), ("rewriteCount", "ℕ"),
-                      ("pushCountAfterRunStart", "ℕ"), ("checkedLocations", "List String"), ("checkedRowHashes", "List String"),
-                      ("locationHits", "List String"), ("contentHits", "List String"), ("searchResults", "List String"),
-                      ("retrievalsOutsideSearch", "ℕ"), ("userUrls", "List String")],
-    "PromptTemplateCheck": [("template", "String"), ("placeholder", "String"), ("pairs", "List (ObservedValue × ObservedValue)"),
-                            ("mismatched", "List (ObservedValue × ObservedValue)")],
-    "ExtractionCheck": [("function", "String"), ("outputs", "List ObservedValue"), ("fromInputs", "List ObservedValue")],
-    "ChatTemplateCheck": [("templateChecksum", "String"), ("thinking", "Bool"), ("responseCount", "ℕ"), ("mismatchedPromptCount", "ℕ")],
-    "PaperCheck": [("source", "String"), ("buildCommit", "String"), ("sourceMatchesBuildCommit", "Bool"), ("judgedCommit", "String"),
-                   ("sentences", "List (String × String)"), ("unpointedSentences", "List String"),
-                   ("embeddedValueChecksums", "List (String × String)"), ("judgedValueChecksums", "List (String × String)"),
-                   ("writtenNumbers", "List String"), ("falseNodes", "List String"), ("negatedSentences", "List String"),
-                   ("mainRewriteCount", "ℕ")],
-    "PaperJudgement": [("sentence", "String"), ("verdict", "String"), ("reason", "String")],
-    "Literature": [("source", "String"), ("checksum", "String")],
-    "LiteratureEntry": [("source", "String"), ("location", "String"), ("content", "String"), ("headers", "List String")],
-    "LiteratureJudgement": [("location", "String"), ("aspect", "String"), ("verdict", "String")],
-    "LiteratureComparison": [("location", "String"), ("aspect", "String"), ("differingItems", "List String")],
-    "Environment": [("osName", "String"), ("osVersion", "String"), ("kernelRelease", "String"), ("cpuModel", "String"),
-                    ("cpuArchitecture", "String"), ("physicalCoreCount", "ℕ"), ("logicalCpuCount", "ℕ"), ("memoryGibibytes", "ℕ"),
-                    ("gpuNames", "List String"), ("nodeCount", "ℕ")],
-    "Parallelism": [("threadCount", "ℕ"), ("processCount", "ℕ"), ("gpuCount", "ℕ")],
-    "SampledUsage": [("peakMemoryMebibytes", "ℕ"), ("peakThreadCount", "ℕ"), ("peakProcessCount", "ℕ"), ("peakGpuProcessCount", "ℕ")],
-    "ServerRecord": [("address", "String"), ("archive", "ObservedFile"), ("command", "List String"), ("parallelism", "Parallelism"),
-                     ("sampledUsage", "SampledUsage"), ("maxMemoryMebibytes", "ℕ"), ("contextLength", "ℕ"), ("concurrentRequestCount", "ℕ"),
-                     ("loadedModelChecksum", "String"), ("processedRequestCount", "ℕ"), ("chatTemplateCheck", "ChatTemplateCheck")],
-    "Exchange": [("function", "String"), ("upstream", "String"), ("settings", "List (String × String)"), ("prompt", "String"), ("status", "ℕ"),
-                 ("response", "String"), ("model", "String"), ("sampling", "List String"), ("seed", "Option ℕ"), ("serverVersion", "Option String"),
-                 ("truncated", "Bool"), ("cachedTokenCount", "ℕ"), ("answerLineCount", "ℕ")],
-    "Record": [("artifact", "Artifact"), ("downloadedArtifactDigest", "String"), ("declaredCommit", "String"), ("verifiedCommit", "String"),
-               ("declarationChecksumAtExperimentRun", "String"), ("declarationChecksumAtVerification", "String"), ("environment", "Environment"),
-               ("parallelism", "Parallelism"), ("sampledUsage", "SampledUsage"), ("maxMemoryMebibytes", "ℕ"), ("code", "ObservedCode"),
-               ("datasetDownloads", "List ObservedDatasetFile"), ("modelDownloads", "List ObservedFile"), ("calls", "List Call"),
-               ("folderOperations", "List FolderOperation"), ("fileWriters", "List (String × List String)"), ("connections", "List (String × ℕ)"),
-               ("codeChecks", "List CodeCheck"), ("server", "ServerRecord"), ("exchanges", "List Exchange"),
-               ("promptTemplateChecks", "List PromptTemplateCheck"), ("extractionChecks", "List ExtractionCheck"),
-               ("outputs", "List (String × List ℚ)"), ("outputFlags", "List (String × List Bool)"), ("experimentRunCount", "ℕ"),
-               ("runValueChecks", "List (String × ℕ)"), ("agentLog", "AgentLogCheck"), ("rows", "List (String × List String)"),
-               ("modelStructures", "List (String × List Layer)"), ("trainingChecks", "List TrainingCheck"), ("trialScores", "List (String × ℚ)"),
-               ("saveEpochs", "List (String × ℕ)"), ("modelStates", "List ModelState"), ("selectiveChecks", "List SelectiveCheck"),
-               ("paperCheck", "PaperCheck"), ("paperJudgements", "List PaperJudgement"), ("literatureDownloads", "List Literature"),
-               ("literatureEntries", "List LiteratureEntry"), ("literatureJudgements", "List LiteratureJudgement"),
-               ("literatureComparisons", "List LiteratureComparison")],
-}
+def lean_structures() -> dict[str, list[tuple[str, str]]]:
+    """ML研究の信頼性条件の、構造体の欄の名前と型（宣言の順）。"""
+    structures, current = {}, None
+    for line in (Path(__file__).parent.parent / "schema" / "MlReliabilityConditions.lean").read_text(encoding="utf-8").splitlines():
+        if match := re.match(r"structure (\w+) where$", line):
+            current = structures.setdefault(match.group(1), [])
+        elif current is not None and (match := re.match(r"  (\w+) : (.+)$", line)):
+            current.append((match.group(1), match.group(2).strip()))
+        else:
+            current = None
+    return structures
+
+
+STRUCTURES = lean_structures()
 
 
 def _split(type_: str, separator: str) -> list[str]:
@@ -144,6 +91,9 @@ def lean_string(text: str) -> str:
     return '"' + "".join(escaped) + '"'
 
 
+LIST_CHUNK = 64
+
+
 def lean_literal(type_: str, value) -> str:
     """Python の値を、型 type_ の Lean の式にする。"""
     type_ = _unwrap(type_.strip())
@@ -160,7 +110,10 @@ def lean_literal(type_: str, value) -> str:
         return "none" if value is None else f"(some {lean_literal(type_[len('Option '):], value)})"
     if type_.startswith("List "):
         inner = type_[len("List "):]
-        return "[" + ", ".join(lean_literal(inner, item) for item in value) + "]"
+        items = [lean_literal(inner, item) for item in value]
+        # 長い並びの字面は、Lean の展開が深くなるので、短い並びをつなぐ
+        chunks = ["[" + ", ".join(items[start:start + LIST_CHUNK]) + "]" for start in range(0, len(items), LIST_CHUNK)] or ["[]"]
+        return chunks[0] if len(chunks) == 1 else "(" + " ++ ".join(chunks) + ")"
     if " × " in type_ and len(parts := _split(type_, " × ")) > 1:
         return "(" + ", ".join(lean_literal(part, item) for part, item in zip(parts, value)) + ")"
     fields = STRUCTURES[type_]
@@ -192,9 +145,9 @@ def _row_like(value: dict) -> bool:
 
 def observed_value(value: dict | None) -> dict:
     """メモリの値 1 つの、記録の値（場所、SHA-256、数、項目の名前）。"""
+    location, kind = MEMORY, (value or {}).get("type")
     if value is None:
-        return {"location": "memory:0", "checksum": None, "number": None, "fields": []}
-    location, kind = f"memory:{value.get('address', 0)}", value.get("type")
+        return {"location": location, "checksum": None, "number": None, "fields": []}
     if kind in SCALARS and "value" in value:
         plain = value["value"]
         text = plain if kind == "str" else json.dumps(plain)
@@ -300,10 +253,24 @@ class Builder:
             "agentLog": self.agent_log(prepared),
             "rows": [], "modelStructures": [], "trainingChecks": [], "trialScores": [], "saveEpochs": [], "modelStates": [], "selectiveChecks": [],
             "paperCheck": EMPTY_PAPER_CHECK, "paperJudgements": [],
-            "literatureDownloads": self.json("literature.json") if "literature.json" in self.names else [],
-            "literatureEntries": [], "literatureJudgements": [], "literatureComparisons": [],
+            "literatureDownloads": [{"source": entry["source"], "checksum": entry["checksum"]} for entry in self.json("literature.json")]
+            if "literature.json" in self.names else [],
+            "literatureComparisons": [],
         }
-        return record
+        entries, judgements = self.attempt("literatureEntries", lambda: self.literature(judge_model), ([], []))
+        return record | {"literatureEntries": entries, "literatureJudgements": judgements}
+
+    def literature(self, judge_model: str) -> tuple[list[dict], list[dict]]:
+        """宣言した記載ごとに、宣言した場所の文を、取得した文献から読み、LLM as a judge に、宣言した意味を支えるかを判定させる。"""
+        entries, judgements = [], []
+        for entry in literature.declared_entries():
+            source, path, first, last = literature.parse_location(entry["location"])
+            data = self.read(f"literature/{literature_file_name(source)}")
+            content = literature.entry_content(literature.archive_files(data), path, first, last)
+            entries.append({"source": source, "location": entry["location"], "content": content, "headers": []})
+            verdict = literature.meaning_judgement(judge_model, content, entry["meaning"])["verdict"]
+            judgements.append({"location": entry["location"], "aspect": "meaning", "verdict": verdict})
+        return entries, judgements
 
     def calls(self, trace: dict) -> list[dict]:
         events = trace["events"]
@@ -331,7 +298,7 @@ class Builder:
         """フォルダごと（ファイルの上のフォルダ、すべての段）の、読み書きした関数と、ファイルの数。"""
         counted: dict[tuple[str, str, str], set[str]] = {}
         for event in events:
-            path = event["path"]
+            path = event.get("path")
             if not path:
                 continue
             if event["operation"] in github.WRITE_OPERATIONS:
@@ -363,9 +330,10 @@ class Builder:
             "typeCheck": self.attempt(f"{name}.typeCheck", lambda: types.type_check(repository, mode, "", name), {"verdict": "error", "reason": "検査できなかった"}),
             "rangeCheck": self.attempt(f"{name}.rangeCheck", lambda: value_range.range_check(repository, mode, "", name),
                                        {"verdict": "error", "reason": "検査できなかった", "notChecked": []}),
-            "configurationCheck": self.attempt(f"{name}.configurationCheck", lambda: configuration.configuration_check(repository, mode, "", name),
+            "configurationCheck": self.attempt(f"{name}.configurationCheck",
+                                               lambda: configuration_record(configuration.configuration_check(repository, mode, "", name)),
                                                {"missingFromCode": ["(検査できなかった)"], "outsideConfiguration": [], "forwardedToJudge": []}),
-            "behaviorCheck": self.attempt(f"{name}.behaviorCheck", lambda: behavior.behavior_check(repository, mode, "", name),
+            "behaviorCheck": self.attempt(f"{name}.behaviorCheck", lambda: behavior_record(behavior.behavior_check(repository, mode, "", name)),
                                           {"hiddenFailures": ["(検査できなかった)"], "undeclaredSideEffects": []}),
             "judgement": self.attempt(f"{name}.judgement", lambda: llm_judge.code_llm_judgement(repository, mode, "", name, connecting_path, judge_model),
                                       {"verdict": "inconclusive", "reason": "判定が取れなかった"}),
@@ -486,12 +454,34 @@ class Builder:
         return self.attempt("agentLog", lambda: github.agent_log_record(self.repository, self.mode, locations, prepared), unavailable)
 
 
+MEMORY = "memory"
 SAMPLING_FIELDS = ("temperature", "top_k", "top_p", "min_p", "repeat_penalty", "samplers")
 ZERO_PARALLELISM = {"threadCount": 0, "processCount": 0, "gpuCount": 0}
 ZERO_USAGE = {"peakMemoryMebibytes": 0, "peakThreadCount": 0, "peakProcessCount": 0, "peakGpuProcessCount": 0}
 EMPTY_PAPER_CHECK = {"source": "", "buildCommit": "", "sourceMatchesBuildCommit": False, "judgedCommit": "", "sentences": [], "unpointedSentences": [],
                      "embeddedValueChecksums": [], "judgedValueChecksums": [], "writtenNumbers": [], "falseNodes": [], "negatedSentences": [],
                      "mainRewriteCount": 0}
+
+
+# 構成の検証の違反の頭。逆向き（構成に無いものを使う）と、前提（動的な読み書き）は outsideConfiguration、ほかは missingFromCode
+OUTSIDE_CONFIGURATION = ("逆向き", "ライブラリ", "前提")
+# 振る舞いの検証の違反の頭。副作用は undeclaredSideEffects、ほかは hiddenFailures。前提（動的な読み書き）は、どちらにも入れる
+SIDE_EFFECTS = ("グローバル変数", "環境変数")
+PREMISE = "前提"
+
+
+def configuration_record(check: dict) -> dict:
+    """構成の検証の結果を、Lean の ConfigurationCheck の形にする。"""
+    outside = [item for item in check["violations"] if item.startswith(OUTSIDE_CONFIGURATION)]
+    return {"missingFromCode": [item for item in check["violations"] if item not in outside], "outsideConfiguration": outside,
+            "forwardedToJudge": check["forwardedToJudge"]}
+
+
+def behavior_record(check: dict) -> dict:
+    """振る舞いの検証の結果を、Lean の BehaviorCheck の形にする。"""
+    violations = check["violations"]
+    return {"hiddenFailures": [item for item in violations if not item.startswith(SIDE_EFFECTS)],
+            "undeclaredSideEffects": [item for item in violations if item.startswith(SIDE_EFFECTS + (PREMISE,))]}
 
 
 def _without_private(value):
@@ -505,7 +495,7 @@ def _without_private(value):
 def values_lean(record: dict) -> str:
     """Values.lean の中身。記録は、Values.record。"""
     return "\n".join(["import Declarations", "/-! 検証器から Lean に渡す記録。lean_first_verification verify が生成する。手で編集しない。 -/",
-                      "open MlReliabilityConditions", "namespace Values", "",
+                      "open MlReliabilityConditions", "set_option maxRecDepth 100000", "set_option maxHeartbeats 0", "namespace Values", "",
                       f"def record : Record := {lean_literal('Record', _without_private(record))}", "", "end Values", ""])
 
 
@@ -519,7 +509,7 @@ def write(record: dict, errors: dict[str, str]) -> None:
 def judge(root: str) -> dict:
     """Values.lean を組み、#judge で、根の T の木の判定を出す。"""
     lean = declarations.LEAN
-    subprocess.run(["lake", "build", "Values"], cwd=lean, check=True)
+    subprocess.run(["lake", "build", "Values", "TargetClaims", "Judge"], cwd=lean, check=True)
     (lean / "Judgement.lean").write_text(f"import Judge\nimport TargetClaims\nimport Values\n\n#judge {root} Values.record\n", encoding="utf-8")
     output = subprocess.run(["lake", "env", "lean", "Judgement.lean"], cwd=lean, check=True, capture_output=True, text=True).stdout
     return json.loads(output.strip().splitlines()[-1])

@@ -1,0 +1,31 @@
+# 記録の組み立てと判定（verify）
+
+役目: 実験の run の artifact と各検証器の結果から、Lean の記録（ML研究の信頼性条件の `Record`）を組み、`formal/lean/Values.lean` に書く。
+そのうえで、`#judge <根の T> Values.record`（`schema/Judge.lean`）で、ターゲット主張の木を判定し、`formal/judgement.json` に書く。
+
+元のコード: `verifiers/record.py`、`__main__.py` の `verify`、`schema/Judge.lean`。
+
+## 値の取り方
+
+| 欄 | 取り方 |
+|---|---|
+| `calls` | OS の観測の、実験コードの関数の呼び出し。関数の名前は「ファイルの名前.関数の名前」。数、文字列、真偽、None の引数は `settings`（JSON の表記）、ほかは `arguments`（並びは要素に分ける）。`reads` と `writes` は、その呼び出しの間に、その関数が読み書きしたファイル（読み込みは、中身をすべて読んだもの） |
+| メモリの値 | 場所は `memory`。中身（SHA-256、数、項目の名前）で追う。関数の入口の検査（pydantic）で写し直されても、同じ値になる。（列の名前、値）の組の並びは、項目の名前と、値の並びの SHA-256 を持つ |
+| ファイルの値 | 場所は、リポジトリの一番上からのパス。中身の SHA-256 は、artifact の実験の出力か、データの用意の記録から取る |
+| `exchanges` | 中継の記録。送った関数は、プロンプトと同じ中身のファイルを読んだ呼び出しの関数。サンプリングの設定値、シード、版、打ち切り、キャッシュのトークンの数は、推論サーバーの応答から取る |
+| `server.chatTemplateCheck` | 推論サーバーの `/props` の chat template を、リクエストの messages に当て、応答にあるモデルの入力のプロンプトと比べる |
+| `codeChecks` | 仕様 S ごとに、仕様 S の検査、コードの場所、型、値の範囲、構成、振る舞い、LLM as a judge。構成の違反は、逆向きのもの（`outsideConfiguration`）とほか（`missingFromCode`）に、振る舞いの違反は、副作用（`undeclaredSideEffects`）とほか（`hiddenFailures`）に分ける |
+| `literatureEntries`、`literatureJudgements` | 宣言した記載（`DeclaredEntry`）ごとに、場所（`<識別子と版>/<原稿の中のパス>#L<始め>-L<終わり>`）の行を、実験の実行が取得した原稿から読む。LLM as a judge が、読んだ文が宣言した意味を支えるかを判定する |
+| `agentLog` | Agent のログのブランチの照合（[agent_log.md](agent_log.md)）と、検索の MCP ツールの結果にある文献、検索を通さない文献の取得の数 |
+
+値が取れなかった欄は、その欄の行が成り立たない値にし、理由を `formal/values_errors.json` に残す。
+
+## 判定
+
+`#judge` は、T（モジュール TargetClaims の定義）、C（本体が L01 で始まる「かつ」）、L01 を展開して「かつ」の項に分け、残りの項（R）を決定手続きで計算する。
+中身の無い記号に行き着く R は公理、決定手続きの無い R は決まらない、とする。節は、偽の子があれば偽、決まらない子があれば決まらない、ほかは真。
+
+## 見つけられないもの
+
+- メモリの値は中身で追うので、同じ中身の別の値を区別しない。
+- 並びの長さが観測の上限（`VALUE_LIMIT`）を超えた値は、中身が取れない。
