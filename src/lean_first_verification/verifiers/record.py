@@ -506,10 +506,10 @@ def write(record: dict, errors: dict[str, str]) -> None:
     (declarations.FORMAL / "values_errors.json").write_text(json.dumps(errors, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def judge(root: str) -> dict:
-    """Values.lean を組み、#judge で、根の T の木の判定を出す。"""
+def judge(root: str, module: str = "TargetClaims") -> dict:
+    """Values.lean を組み、#judge で、根の T（モジュール module の定義）の木の判定を出す。"""
     lean = declarations.LEAN
-    subprocess.run(["lake", "build", "Values", "TargetClaims", "Judge"], cwd=lean, check=True)
-    (lean / "Judgement.lean").write_text(f"import Judge\nimport TargetClaims\nimport Values\n\n#judge {root} Values.record\n", encoding="utf-8")
+    subprocess.run(["lake", "build", "Values", module, "Judge"], cwd=lean, check=True)
+    (lean / "Judgement.lean").write_text(f"import Judge\nimport {module}\nimport Values\n\n#judge {root} Values.record\n", encoding="utf-8")
     output = subprocess.run(["lake", "env", "lean", "Judgement.lean"], cwd=lean, check=True, capture_output=True, text=True).stdout
     return json.loads(output.strip().splitlines()[-1])

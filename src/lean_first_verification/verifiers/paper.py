@@ -1,0 +1,173 @@
+"""論文の作成と照合。論文の原稿の文は、\\target{<節>}{<文>}（偽の節を指す文は \\negtarget{<節>}{<文>}）で、ターゲット主張の木の節を 1 つ指す。
+節は、判定の木（formal/judgement.json）の、根からの名前の並び（T0/T3/TBranch/CallsLlm）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
+値は \\val{<鍵>} で埋め込む。鍵は、判定の値（formal/values.json）の欄をたどる名前（outputs.meanProposed.0 など）。（名前、値）の組の並びは、名前で引く。
+ビルド（build）は、原稿の隣に、埋め込みの定義（values.tex）、埋め込んだ値の SHA-256（embedded.json）、開発用の版（review.tex と values_review.tex）を書く。
+開発用の版は、文ごとに番号を振り、指す節が真なら黒、偽なら青、ほか（決まらない）なら赤にする。
+照合（paper_check）は、論文のビルドの run の artifact と、その commit の原稿、判定の結果から、Lean の PaperCheck の値を作る。
+"""
+import hashlib
+import json
+import re
+import subprocess
+from fractions import Fraction
+from pathlib import Path
+
+from ..schema.declarations import FORMAL, TARGET_CLAIMS
+from . import github, llm_judge
+
+BUILD_WORKFLOW = "build_paper.yml"
+BUILD_ARTIFACT = "paper"
+JUDGEMENT = FORMAL / "judgement.json"
+VALUES = FORMAL / "values.json"
+TARGET = re.compile(r"\\(neg)?target\{([^{}]+)\}\{((?:[^{}]|\{[^{}]*\})*)\}")
+VALUE = re.compile(r"\\val\{([^{}]+)\}")
+NUMBER = re.compile(r"[0-9０-９]+")
+# 本文から外すもの: コメント、参考文献の環境、文でない命令と、その引数
+COMMENT = re.compile(r"(?<!\\)%.*$", re.M)
+ABSTRACT = re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", re.S)
+BIBLIOGRAPHY = re.compile(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", re.S)
+STRUCTURAL = re.compile(r"\\(?:begin|end|section\*?|subsection\*?|cite|ref|label|maketitle|input|vspace|hspace)(?:\[[^\]]*\])?(?:\{[^{}]*\})*")
+DECIMALS = 4
+SENTENCE_INSTRUCTION = """You check the sentences of a research paper against the target claims they point to.
+The target claims are written in Lean 4. Each sentence points to one node of the claim tree: a target claim (a definition named T…),
+or a reliability condition (C) applied inside one of them. The node is named by its path from the root, for example T0/T3/TBranch/CallsLlm.
+For each node you are given its verdict (true, false, or undetermined). A sentence that points to a false node must state the negation.
+Decide for each sentence whether it says what its node says (with the values embedded), and nothing that the node does not say.
+Answer with one JSON object and nothing else, with one entry per sentence number: {"1": {"verdict": "...", "reason": "..."}, ...}.
+Each verdict is "same", "different", or "inconclusive". Leave the reason empty for same."""
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def node_verdicts(node: dict, prefix: str = "") -> dict[str, str]:
+    """判定の木の、節（T と C）の名前の並びと、判定。"""
+    path = f"{prefix}/{node['name']}" if prefix else node["name"]
+    verdicts = {path: node["verdict"]}
+    seen: dict[str, int] = {}
+    for child in node["children"]:
+        if child["kind"] not in ("T", "C"):
+            continue
+        seen[child["name"]] = seen.get(child["name"], 0) + 1
+        named = child | {"name": child["name"] + (f"[{seen[child['name']]}]" if seen[child["name"]] > 1 else "")}
+        verdicts |= node_verdicts(named, path)
+    return verdicts
+
+
+def value_text(values: dict, key: str) -> str:
+    """鍵の値の、論文に書く文字。整数でない数は、小数点以下 4 桁。"""
+    value = values
+    for part in key.split("."):
+        if isinstance(value, dict):
+            value = value[part]
+        elif part.isdigit():
+            value = value[int(part)]
+        else:
+            value = next(item[1] for item in value if isinstance(item, list) and item and item[0] == part)
+    if isinstance(value, str) and re.fullmatch(r"-?\d+(?:/\d+)?", value) or isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = Fraction(value)
+        return str(number.numerator) if number.denominator == 1 else f"{float(number):.{DECIMALS}f}"
+    return str(value)
+
+
+def _body(source: str) -> str:
+    """本文（要旨と、document の中）。コメントと参考文献を除く。題は入れない。"""
+    head, _, rest = COMMENT.sub("", source).partition("\\begin{document}")
+    abstract = ABSTRACT.search(head)
+    return BIBLIOGRAPHY.sub("", (abstract[1] if abstract else "") + "\n" + rest.split("\\end{document}", 1)[0])
+
+
+def sentences(source: str) -> list[tuple[str, str, bool]]:
+    """原稿の、節を指す文（文、節、否定の形か）。"""
+    return [(match[3].strip(), match[2], bool(match[1])) for match in TARGET.finditer(_body(source))]
+
+
+def unpointed_sentences(source: str) -> list[str]:
+    """本文のうち、節を指す文の外にある文字（見出し、図表の命令などを除く）。"""
+    rest = STRUCTURAL.sub(" ", TARGET.sub(" ", _body(source)))
+    rest = re.sub(r"\\[A-Za-z]+\*?|[{}~\\]", " ", rest)
+    return [part.strip() for part in re.split(r"[。．\n]", rest) if part.strip()]
+
+
+def written_numbers(source: str) -> list[str]:
+    """本文の、埋め込み以外で書かれた数（節の名前と、文でない命令の中を除く）。"""
+    body = TARGET.sub(lambda match: " " + match[3] + " ", _body(source))
+    return NUMBER.findall(VALUE.sub(" ", STRUCTURAL.sub(" ", body)))
+
+
+def _tex(text: str) -> str:
+    return "".join({"\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "$": "\\$", "&": "\\&", "#": "\\#", "_": "\\_", "%": "\\%"}
+                   .get(character, character) for character in text)
+
+
+def build(source_path: str) -> None:
+    """埋め込みの定義と、埋め込んだ値と、開発用の版を書く。"""
+    source_file = Path(source_path)
+    source = source_file.read_text(encoding="utf-8")
+    values = json.loads(VALUES.read_text(encoding="utf-8"))
+    verdicts = node_verdicts(json.loads(JUDGEMENT.read_text(encoding="utf-8")))
+    keys = sorted(set(VALUE.findall(source)))
+    texts = {key: value_text(values, key) for key in keys}
+    definitions = ["\\newcommand{\\val}[1]{\\csname val@#1\\endcsname}"]
+    definitions += [f"\\expandafter\\def\\csname val@{key}\\endcsname{{{_tex(text)}}}" for key, text in texts.items()]
+    (source_file.parent / "values.tex").write_text("\n".join(definitions + ["\\newcommand{\\target}[2]{#2}", "\\newcommand{\\negtarget}[2]{#2}"]) + "\n",
+                                                   encoding="utf-8")
+    colors = {"true": "black", "false": "blue"}
+    review = definitions + ["\\usepackage[dvipdfmx]{color}", "\\newcounter{sentence}",
+                            "\\newcommand{\\target}[2]{\\stepcounter{sentence}{\\color{\\csname color@#1\\endcsname}#2}\\textsuperscript{\\tiny\\thesentence}}",
+                            "\\let\\negtarget\\target"]
+    review += [f"\\expandafter\\def\\csname color@{node}\\endcsname{{{colors.get(verdict, 'red')}}}" for node, verdict in verdicts.items()]
+    review += [f"\\expandafter\\def\\csname color@{node}\\endcsname{{red}}" for _, node, _ in sentences(source) if node not in verdicts]
+    (source_file.parent / "values_review.tex").write_text("\n".join(review) + "\n", encoding="utf-8")
+    (source_file.parent / "review.tex").write_text(source.replace("\\input{values}", "\\input{values_review}"), encoding="utf-8")
+    (source_file.parent / "embedded.json").write_text(json.dumps([[key, _sha(text)] for key, text in texts.items()], ensure_ascii=False) + "\n",
+                                                      encoding="utf-8")
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def _latest_build(repository: str) -> dict:
+    runs = json.loads(github._gh("api", f"repos/{repository}/actions/workflows/{BUILD_WORKFLOW}/runs?branch={github.BRANCH}&status=success&per_page=1"))
+    if not runs["workflow_runs"]:
+        raise ValueError("成功した論文のビルドの run が無い")
+    return runs["workflow_runs"][0]
+
+
+def sentence_judgements(model: str, pointed: list[tuple[str, str, bool]], verdicts: dict[str, str], values: dict, claims: str) -> list[dict]:
+    """文ごとの、LLM の判定（文、判定、理由）。文の埋め込みは、値に置き換えて見せる。"""
+    shown = [(VALUE.sub(lambda match: value_text(values, match[1]), text), node) for text, node, _ in pointed]
+    question = (f"Target claims (Lean 4):\n\n{claims}\n\nVerdicts of the nodes:\n\n"
+                + "\n".join(f"{node}: {verdict}" for node, verdict in verdicts.items())
+                + "\n\nSentences:\n\n" + "\n".join(f"{number}. [{node}] {text}" for number, (text, node) in enumerate(shown, 1)))
+    answer = llm_judge.read_answer(llm_judge._answer(model, SENTENCE_INSTRUCTION, question), tuple(str(n) for n in range(1, len(shown) + 1)))
+    return [{"sentence": text, "verdict": viewpoint["verdict"], "reason": viewpoint["reason"]}
+            for (text, _, _), viewpoint in zip(pointed, answer["viewpoints"])]
+
+
+def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, list[dict]]:
+    """Lean の PaperCheck の値と、文ごとの LLM の判定。"""
+    build_run = _latest_build(repository)
+    commit = build_run["head_sha"]
+    archive = github._artifact(repository, build_run["id"], BUILD_ARTIFACT)
+    name = Path(source_path).name
+    built_source = archive.read(name).decode()
+    source = _git("show", f"{commit}:{source_path}")
+    judged_commit = _git("log", "-1", "--format=%H", commit, "--", JUDGEMENT.as_posix()).strip()
+    values = json.loads(_git("show", f"{judged_commit}:{VALUES.as_posix()}"))
+    verdicts = node_verdicts(json.loads(_git("show", f"{judged_commit}:{JUDGEMENT.as_posix()}")))
+    pointed = sentences(source)
+    keys = sorted(set(VALUE.findall(source)))
+    activities = [activity for page in json.loads(github._gh("api", "--paginate", "--slurp",
+                                                              f"repos/{repository}/activity?ref={github.BRANCH}&per_page=100")) for activity in page]
+    from .agent_log import rewrite_count
+    check = {"source": source_path, "buildCommit": commit, "sourceMatchesBuildCommit": built_source == source, "judgedCommit": judged_commit,
+             "sentences": [(text, node) for text, node, _ in pointed], "unpointedSentences": unpointed_sentences(source),
+             "embeddedValueChecksums": [tuple(pair) for pair in json.loads(archive.read("embedded.json"))],
+             "judgedValueChecksums": [(key, _sha(value_text(values, key))) for key in keys],
+             "writtenNumbers": written_numbers(source), "falseNodes": sorted(node for node, verdict in verdicts.items() if verdict == "false"),
+             "negatedSentences": [text for text, _, negated in pointed if negated], "mainRewriteCount": rewrite_count(activities)}
+    claims = _git("show", f"{judged_commit}:{TARGET_CLAIMS.as_posix()}")
+    return check, sentence_judgements(model, pointed, verdicts, values, claims)

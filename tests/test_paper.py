@@ -1,0 +1,35 @@
+from lean_first_verification.verifiers import paper
+
+SOURCE = r"""\documentclass{article}
+\input{values}
+\begin{abstract}
+\target{T0/T1}{要旨の文。}
+\end{abstract}
+\begin{document}
+\section{はじめに}
+\target{T0/T6}{提案の平均は \val{outputs.meanProposed.0} である。}% メモ 12
+\negtarget{T0}{主張は成り立たない。}
+余った文。
+\begin{thebibliography}{9}
+\bibitem{a} 文献 2025.
+\end{thebibliography}
+\end{document}
+"""
+
+
+def test_sentences_and_checks():
+    assert paper.sentences(SOURCE)[0] == ("要旨の文。", "T0/T1", False)
+    assert paper.sentences(SOURCE)[1:] == [("提案の平均は \\val{outputs.meanProposed.0} である。", "T0/T6", False), ("主張は成り立たない。", "T0", True)]
+    assert paper.unpointed_sentences(SOURCE) == ["余った文"]
+    assert paper.written_numbers(SOURCE) == []
+    assert paper.written_numbers(SOURCE.replace("である", "で 3 である")) == ["3"]
+
+
+def test_value_text_and_node_paths():
+    values = {"outputs": [["meanProposed", ["423955703367643/625000000000000"]]], "server": {"contextLength": 8192}}
+    assert paper.value_text(values, "outputs.meanProposed.0") == "0.6783"
+    assert paper.value_text(values, "server.contextLength") == "8192"
+    tree = {"name": "T0", "kind": "T", "verdict": "false", "children": [
+        {"name": "R", "kind": "C", "verdict": "true", "children": []}, {"name": "R", "kind": "C", "verdict": "false", "children": []},
+        {"name": "x", "kind": "R", "verdict": "true", "children": []}]}
+    assert paper.node_verdicts(tree) == {"T0": "false", "T0/R": "true", "T0/R[2]": "false"}

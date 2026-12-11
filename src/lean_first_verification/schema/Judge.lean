@@ -2,7 +2,7 @@ import Lean
 import MlReliabilityConditions
 /-! ターゲット主張の判定。`#judge T0 Values.record` は、T0 の木を、Lean の定義のとおりにたどり、節ごとの判定を JSON で出す。
 
-- ターゲット主張のファイル（モジュール TargetClaims）の定義（T）と、ML研究の信頼性条件の定義（C。本体が L01 で始まる「かつ」）と、L01 は、展開して「かつ」の項に分ける。
+- ターゲット主張のファイル（モジュール TargetClaims と、論文の主張の PaperClaims）の定義（T）と、ML研究の信頼性条件の定義（C。本体が L01 で始まる「かつ」）と、L01 は、展開して「かつ」の項に分ける。
 - それ以外の項は、信頼性条件の行（R）。R は、決定手続き（Decidable）で真偽を計算する。中身の無い記号（公理の行）に行き着く R は、公理とする。
 - 節の判定: 偽の子があれば偽。決まらない子があれば決まらない。ほかは真（公理の子があれば、公理に頼る真）。 -/
 
@@ -92,7 +92,7 @@ def combine (children : Array Node) : String :=
 def nodeKind (name : Name) (body : Expr) : MetaM (Option String) := do
   let env ← getEnv
   if let some index := env.getModuleIdxFor? name then
-    if env.header.moduleNames[index.toNat]! == `TargetClaims then return some "T"
+    if env.header.moduleNames[index.toNat]! ∈ [`TargetClaims, `PaperClaims] then return some "T"
   if name == ``MlReliabilityConditions.L01 then return some "L01"
   match (conjuncts body).head?.bind (·.getAppFn.constName?) with
   | some first => return if first == ``MlReliabilityConditions.L01 then some "C" else none
