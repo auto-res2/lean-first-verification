@@ -35,6 +35,13 @@ def test_value_text_and_node_paths():
     assert paper.node_verdicts(tree) == {"T0": "false", "T0/R": "true", "T0/R[2]": "false"}
 
 
+def test_tree_definitions():
+    tree = {"name": "T0", "kind": "T", "children": [
+        {"name": "C1", "kind": "C", "definition": "CallsLlm", "children": [{"name": "L01", "kind": "L01", "children": []}]},
+        {"name": "T1", "kind": "T", "children": [{"name": "C2", "kind": "C", "definition": "WritesPaper", "children": []}]}]}
+    assert paper.tree_definitions(tree) == {"CallsLlm", "WritesPaper"}
+
+
 def test_condition_definitions():
     text = paper.condition_definitions({"WritesPaper", "CallsLlm"})
     assert text.startswith("CallsLlm: ") and "\nWritesPaper: 判定の結果 J" in text

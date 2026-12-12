@@ -31,8 +31,10 @@ CONDITION = re.compile(r"/-- ((?:(?!-/).)*?) -/\s*abbrev (\w+) \(record : Record
 DECIMALS = 4
 SENTENCE_INSTRUCTION = """You check the sentences of a research paper against the target claims they point to.
 The target claims are written in Lean 4, with the declared values they use. Each sentence points to one node of the claim tree: a target claim
-(a definition named T…, explained by the comment above it), or a reliability condition (C) applied inside one of them (explained by its definition). The node is named by its path from the root, for example T0/T3/C8.
+(a definition named T…, explained by the comment above it), or a condition (a definition named C…, explained by the comment above it, which applies one
+reliability-condition definition to this study's arguments). The node is named by its path from the root, for example T0/T3/C8.
 For each node you are given its verdict (true, false, or undetermined). A sentence that points to a false node must state the negation.
+The values embedded in a sentence come from the record the claims were judged on; each sentence lists them with their keys into the record.
 Decide for each sentence whether it says what its node says (with the values embedded), and nothing that the node does not say.
 Answer with one JSON object and nothing else, with one entry per sentence number: {"1": {"verdict": "...", "reason": "..."}, ...}.
 Each verdict is "same", "different", or "inconclusive". Leave the reason empty for same."""
@@ -142,21 +144,28 @@ def _latest_build(repository: str) -> dict:
     return runs["workflow_runs"][0]
 
 
+def tree_definitions(node: dict) -> set[str]:
+    """判定の木の C が引数を渡した、ML研究の信頼性条件の定義の名前。"""
+    return ({node["definition"]} if node["kind"] == "C" else set()) | {name for child in node["children"] for name in tree_definitions(child)}
+
+
 def condition_definitions(names: set[str]) -> str:
-    """木に現れる C の、定義の説明（ML研究の信頼性条件の、定義の doc コメント）。"""
+    """ML研究の信頼性条件の定義の説明（定義の doc コメント）。"""
     text = (Path(__file__).parent.parent / "schema" / "MlReliabilityConditions.lean").read_text(encoding="utf-8")
     return "\n".join(f"{name}: {' '.join(doc.split())}" for doc, name in CONDITION.findall(text) if name in names)
 
 
-def sentence_judgements(model: str, pointed: list[tuple[str, str, bool]], verdicts: dict[str, str], values: dict, claims: str) -> list[dict]:
-    """文ごとの、LLM の判定（文、判定、理由）。文の埋め込みは、値に置き換えて見せる。"""
-    shown = [(VALUE.sub(lambda match: value_text(values, match[1]), text), node) for text, node, _ in pointed]
-    conditions = condition_definitions({re.sub(r"\[\d+\]$", "", node.rsplit("/", 1)[-1]) for node in verdicts})
-    question = (f"Target claims and declarations (Lean 4):\n\n{claims}\n\nDefinitions of the reliability conditions (C) in the tree:\n\n{conditions}"
-                "\n\nVerdicts of the nodes:\n\n"
+def sentence_judgements(model: str, pointed: list[tuple[str, str, bool]], verdicts: dict[str, str], definitions: set[str], values: dict,
+                        claims: str) -> list[dict]:
+    """文ごとの、LLM の判定（文、判定、理由）。文の埋め込みは、値に置き換え、鍵と値の並びも添えて見せる。"""
+    def shown(text: str) -> str:
+        embedded = ", ".join(f"{key} = {value_text(values, key)}" for key in VALUE.findall(text))
+        return VALUE.sub(lambda match: value_text(values, match[1]), text) + (f" (embedded values: {embedded})" if embedded else "")
+    question = (f"Target claims and declarations (Lean 4):\n\n{claims}\n\nReliability-condition definitions applied by the conditions (C) in the tree:\n\n"
+                f"{condition_definitions(definitions)}\n\nVerdicts of the nodes:\n\n"
                 + "\n".join(f"{node}: {verdict}" for node, verdict in verdicts.items())
-                + "\n\nSentences:\n\n" + "\n".join(f"{number}. [{node}] {text}" for number, (text, node) in enumerate(shown, 1)))
-    answer = llm_judge.read_answer(llm_judge._answer(model, SENTENCE_INSTRUCTION, question), tuple(str(n) for n in range(1, len(shown) + 1)))
+                + "\n\nSentences:\n\n" + "\n".join(f"{number}. [{node}] {shown(text)}" for number, (text, node, _) in enumerate(pointed, 1)))
+    answer = llm_judge.read_answer(llm_judge._answer(model, SENTENCE_INSTRUCTION, question), tuple(str(n) for n in range(1, len(pointed) + 1)))
     return [{"sentence": text, "verdict": viewpoint["verdict"], "reason": viewpoint["reason"]}
             for (text, _, _), viewpoint in zip(pointed, answer["viewpoints"])]
 
@@ -171,7 +180,8 @@ def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, li
     source = _git("show", f"{commit}:{source_path}")
     judged_commit = _git("log", "-1", "--format=%H", commit, "--", JUDGEMENT.as_posix()).strip()
     values = json.loads(_git("show", f"{judged_commit}:{VALUES.as_posix()}"))
-    verdicts = node_verdicts(json.loads(_git("show", f"{judged_commit}:{JUDGEMENT.as_posix()}")))
+    tree = json.loads(_git("show", f"{judged_commit}:{JUDGEMENT.as_posix()}"))
+    verdicts = node_verdicts(tree)
     pointed = sentences(source)
     keys = embedded_keys(source)
     activities = [activity for page in json.loads(github._gh("api", "--paginate", "--slurp",
@@ -185,4 +195,4 @@ def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, li
              "writtenNumbers": written_numbers(source), "falseNodes": sorted(node for node, verdict in verdicts.items() if verdict == "false"),
              "negatedSentences": [text for text, _, negated in pointed if negated], "mainRewriteCount": rewrite_count(activities)}
     claims = "\n\n".join(_git("show", f"{judged_commit}:{path.as_posix()}") for path in (DECLARATIONS, TARGET_CLAIMS))
-    return check, sentence_judgements(model, pointed, verdicts, values, claims)
+    return check, sentence_judgements(model, pointed, verdicts, tree_definitions(tree), values, claims)
