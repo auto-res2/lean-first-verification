@@ -11,7 +11,7 @@
 | `MlReliabilityConditions.lean` | 辞書（ML研究の信頼性条件）。`lean` が、検証機構から写す | 検証機構 |
 | `SpecificationTemplate.lean` | 仕様 S のテンプレート。`lean` が、検証機構から写す | 検証機構 |
 | `Declarations.lean` | 宣言した値と、仕様 S。値は、決まるまで `opaque` | 研究 |
-| `TargetClaims.lean` | ターゲット主張（T）。`import Declarations` | 研究 |
+| `TargetClaims.lean` | ターゲット主張。C（辞書の定義に、この研究の引数を渡した命題。名前は `C1`、`C2` …）と、T（C と T の「かつ」）。`import Declarations` | 研究 |
 | `lakefile.toml`、`lean-toolchain`、`lake-manifest.json` | Lean のプロジェクトの設定。Mathlib を使う | 研究（テンプレートから） |
 
 自然言語の欄は、持たない。説明は、`--` のコメントに書く。例は [../examples/scigym_v4/formal/lean/](../examples/scigym_v4/formal/lean/)。

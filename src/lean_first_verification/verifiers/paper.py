@@ -1,5 +1,5 @@
 """論文の作成と照合。論文の原稿の文は、\\target{<節>}{<文>}（偽の節を指す文は \\negtarget{<節>}{<文>}）で、ターゲット主張の木の節を 1 つ指す。
-節は、判定の木（formal/judgement.json）の、根からの名前の並び（T0/T3/TBranch/CallsLlm）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
+節は、判定の木（formal/judgement.json）の、根からの名前の並び（T0/T3/C8）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
 値は \\val{<鍵>} で埋め込む。鍵は、判定の値（formal/values.json）の欄をたどる名前（outputs.meanProposed.0 など）。（名前、値）の組の並びは、名前で引く。
 ビルド（build）は、原稿の隣に、埋め込みの定義（values.tex）、埋め込んだ値の SHA-256（embedded.json）、開発用の版（review.tex と values_review.tex）を書く。
 開発用の版は、文ごとに番号を振り、指す節が真なら黒、偽なら青、ほか（決まらない）なら赤にする。
@@ -31,7 +31,7 @@ CONDITION = re.compile(r"/-- ((?:(?!-/).)*?) -/\s*abbrev (\w+) \(record : Record
 DECIMALS = 4
 SENTENCE_INSTRUCTION = """You check the sentences of a research paper against the target claims they point to.
 The target claims are written in Lean 4, with the declared values they use. Each sentence points to one node of the claim tree: a target claim
-(a definition named T…, explained by the comment above it), or a reliability condition (C) applied inside one of them (explained by its definition). The node is named by its path from the root, for example T0/T3/TBranch/CallsLlm.
+(a definition named T…, explained by the comment above it), or a reliability condition (C) applied inside one of them (explained by its definition). The node is named by its path from the root, for example T0/T3/C8.
 For each node you are given its verdict (true, false, or undetermined). A sentence that points to a false node must state the negation.
 Decide for each sentence whether it says what its node says (with the values embedded), and nothing that the node does not say.
 Answer with one JSON object and nothing else, with one entry per sentence number: {"1": {"verdict": "...", "reason": "..."}, ...}.
