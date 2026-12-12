@@ -510,6 +510,10 @@ def judge(root: str, module: str = "TargetClaims") -> dict:
     """Values.lean を組み、#judge で、根の T（モジュール module の定義）の木の判定を出す。"""
     lean = declarations.LEAN
     subprocess.run(["lake", "build", "Values", module, "Judge"], cwd=lean, check=True)
-    (lean / "Judgement.lean").write_text(f"import Judge\nimport {module}\nimport Values\n\n#judge {root} Values.record\n", encoding="utf-8")
-    output = subprocess.run(["lake", "env", "lean", "Judgement.lean"], cwd=lean, check=True, capture_output=True, text=True).stdout
-    return json.loads(output.strip().splitlines()[-1])
+    # 判定も、Values.lean と同じく、再帰の深さと計算の量の上限を広げる
+    (lean / "Judgement.lean").write_text(f"import Judge\nimport {module}\nimport Values\n\nset_option maxRecDepth 100000\nset_option maxHeartbeats 0\n\n"
+                                         f"#judge {root} Values.record\n", encoding="utf-8")
+    done = subprocess.run(["lake", "env", "lean", "Judgement.lean"], cwd=lean, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"判定の Lean が失敗した（終了コード {done.returncode}）:\n{(done.stdout + done.stderr)[-3000:]}")
+    return json.loads(done.stdout.strip().splitlines()[-1])
