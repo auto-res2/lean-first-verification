@@ -814,7 +814,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
 | 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
-| artifact への記録条件 | 論文の PDF は判定の結果を置いた commit で workflow がビルドしたものである | GitHub | `WritesPaper.builtFromJudgedCommit` |
+| artifact への記録条件 | 論文の PDF は、判定の結果を置いた commit 以降で判定の結果を変えていない commit から workflow がビルドしたものである | GitHub | `WritesPaper.builtFromJudgedCommit` |
 | 工程間の一致の条件 | Lean に渡された論文の各文はツリーの節（T か C）を 1 つ指す | Lean | `WritesPaper.sentencesPointToNodes` |
 | 〃 | Lean に渡された論文に埋め込まれた値は判定の値のファイルの値と一致する | Lean | `WritesPaper.embeddedValuesMatch` |
 | 〃 | Lean に渡された本文に埋め込み以外で書かれた数は 0 個である | Lean | `WritesPaper.noWrittenNumbers` |

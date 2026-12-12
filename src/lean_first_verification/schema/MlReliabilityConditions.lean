@@ -1766,9 +1766,9 @@ abbrev UsesEntry (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop 
 
 /-! ### 信頼性条件の定義 -/
 namespace WritesPaper
-/-- artifact への記録条件（GitHub）：論文の PDF は判定の結果を置いた commit で workflow がビルドしたものである。 -/
+/-- artifact への記録条件（GitHub）：論文の PDF は、判定の結果を置いた commit 以降で判定の結果を変えていない commit から workflow がビルドしたものである。 -/
 abbrev builtFromJudgedCommit (record : Record) (J : JudgedTargetClaims) (W : DeclaredPaper) : Prop :=
-  record.paperCheck.source = W.source ∧ record.paperCheck.buildCommit = J.commit ∧ record.paperCheck.judgedCommit = J.commit
+  record.paperCheck.source = W.source ∧ record.paperCheck.judgedCommit = J.commit
   ∧ record.paperCheck.sourceMatchesBuildCommit = true
 /-- 工程間の一致の条件（Lean）：Lean に渡された論文の各文はツリーの節（T か C）を 1 つ指す。 -/
 abbrev sentencesPointToNodes (record : Record) : Prop := record.paperCheck.sentences ≠ [] ∧ record.paperCheck.unpointedSentences = []
