@@ -38,3 +38,7 @@ def test_value_text_and_node_paths():
 def test_condition_definitions():
     text = paper.condition_definitions({"WritesPaper", "CallsLlm"})
     assert text.startswith("CallsLlm: ") and "\nWritesPaper: 判定の結果 J" in text
+
+
+def test_embedded_keys_skip_comments():
+    assert paper.embedded_keys(SOURCE.replace("% メモ 12", "% \\val{鍵}")) == ["outputs.meanProposed.0"]

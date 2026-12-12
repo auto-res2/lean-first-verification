@@ -79,6 +79,11 @@ def _body(source: str) -> str:
     return BIBLIOGRAPHY.sub("", (abstract[1] if abstract else "") + "\n" + rest.split("\\end{document}", 1)[0])
 
 
+def embedded_keys(source: str) -> list[str]:
+    """原稿（コメントを除く）が埋め込む値の鍵。"""
+    return sorted(set(VALUE.findall(COMMENT.sub("", source))))
+
+
 def sentences(source: str) -> list[tuple[str, str, bool]]:
     """原稿の、節を指す文（文、節、否定の形か）。"""
     return [(match[3].strip(), match[2], bool(match[1])) for match in TARGET.finditer(_body(source))]
@@ -108,7 +113,7 @@ def build(source_path: str) -> None:
     source = source_file.read_text(encoding="utf-8")
     values = json.loads(VALUES.read_text(encoding="utf-8"))
     verdicts = node_verdicts(json.loads(JUDGEMENT.read_text(encoding="utf-8")))
-    keys = sorted(set(VALUE.findall(source)))
+    keys = embedded_keys(source)
     texts = {key: value_text(values, key) for key in keys}
     definitions = ["\\newcommand{\\val}[1]{\\csname val@#1\\endcsname}"]
     definitions += [f"\\expandafter\\def\\csname val@{key}\\endcsname{{{_tex(text)}}}" for key, text in texts.items()]
@@ -168,7 +173,7 @@ def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, li
     values = json.loads(_git("show", f"{judged_commit}:{VALUES.as_posix()}"))
     verdicts = node_verdicts(json.loads(_git("show", f"{judged_commit}:{JUDGEMENT.as_posix()}")))
     pointed = sentences(source)
-    keys = sorted(set(VALUE.findall(source)))
+    keys = embedded_keys(source)
     activities = [activity for page in json.loads(github._gh("api", "--paginate", "--slurp",
                                                               f"repos/{repository}/activity?ref={github.BRANCH}&per_page=100")) for activity in page]
     from .agent_log import rewrite_count
