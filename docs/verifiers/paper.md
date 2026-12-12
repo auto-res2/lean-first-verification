@@ -30,7 +30,7 @@
 | `falseNodes` | 判定の commit の、偽の節 |
 | `mainRewriteCount` | main の force push と削除の数（GitHub の操作の記録） |
 
-文ごとの LLM の判定（`paperJudgements`）は、ターゲット主張の Lean の式と、C が引数を渡した定義の説明と、節ごとの判定と、文に埋め込んだ値（鍵と値）を見せて、文が節の言うことだけを言っているか（偽の節なら否定の形か）を聞く。
+文ごとの LLM の判定（`paperJudgements`）は、ターゲット主張の Lean の式（`Declarations.lean` と `TargetClaims.lean` から、コメントを外したもの）と、C が引数を渡した定義の説明と、節ごとの判定と、文に埋め込んだ値（鍵と値）を見せて、文が節の言うことだけを言っているか（偽の節なら否定の形か）を聞く。
 
 ## 見つけられないもの
 

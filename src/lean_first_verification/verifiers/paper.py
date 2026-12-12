@@ -30,14 +30,39 @@ STRUCTURAL = re.compile(r"\\(?:begin|end|section\*?|subsection\*?|cite|ref|label
 CONDITION = re.compile(r"/-- ((?:(?!-/).)*?) -/\s*abbrev (\w+) \(record : Record\)", re.S)
 DECIMALS = 4
 SENTENCE_INSTRUCTION = """You check the sentences of a research paper against the target claims they point to.
-The target claims are written in Lean 4, with the declared values they use. Each sentence points to one node of the claim tree: a target claim
-(a definition named T…, explained by the comment above it), or a condition (a definition named C…, explained by the comment above it, which applies one
-reliability-condition definition to this study's arguments). The node is named by its path from the root, for example T0/T3/C8.
+The target claims are written in Lean 4, with the declared values they use. The Lean source is shown without its comments: a node says only what its
+Lean expression and the values say. Each sentence points to one node of the claim tree: a target claim (a definition named T…), or a condition
+(a definition named C…, which applies one reliability-condition definition to this study's arguments). The node is named by its path from the root,
+for example T0/T3/C8.
 For each node you are given its verdict (true, false, or undetermined). A sentence that points to a false node must state the negation.
 The values embedded in a sentence come from the record the claims were judged on; each sentence lists them with their keys into the record.
 Decide for each sentence whether it says what its node says (with the values embedded), and nothing that the node does not say.
 Answer with one JSON object and nothing else, with one entry per sentence number: {"1": {"verdict": "...", "reason": "..."}, ...}.
 Each verdict is "same", "different", or "inconclusive". Leave the reason empty for same."""
+
+
+def lean_without_comments(text: str) -> str:
+    """Lean のソースから、コメント（-- の行末まで、/- -/ の入れ子）を外す。文字列と文字の中は、そのまま残す。"""
+    result, index, depth = [], 0, 0
+    while index < len(text):
+        pair = text[index:index + 2]
+        if depth:
+            depth += {"/-": 1, "-/": -1}.get(pair, 0)
+            index += 2 if pair in ("/-", "-/") else 1
+        elif pair == "/-":
+            depth, index = 1, index + 2
+        elif pair == "--":
+            index = text.find("\n", index) if "\n" in text[index:] else len(text)
+        elif text[index] == '"':
+            end = index + 1
+            while end < len(text) and text[end] != '"':
+                end += 2 if text[end] == "\\" else 1
+            result.append(text[index:end + 1])
+            index = end + 1
+        else:
+            result.append(text[index])
+            index += 1
+    return re.sub(r"\n\s*\n+", "\n\n", "".join(result)).strip() + "\n"
 
 
 def _sha(text: str) -> str:
@@ -194,5 +219,5 @@ def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, li
              "judgedValueChecksums": [(key, _sha(value_text(values, key))) for key in keys],
              "writtenNumbers": written_numbers(source), "falseNodes": sorted(node for node, verdict in verdicts.items() if verdict == "false"),
              "negatedSentences": [text for text, _, negated in pointed if negated], "mainRewriteCount": rewrite_count(activities)}
-    claims = "\n\n".join(_git("show", f"{judged_commit}:{path.as_posix()}") for path in (DECLARATIONS, TARGET_CLAIMS))
+    claims = "\n\n".join(lean_without_comments(_git("show", f"{judged_commit}:{path.as_posix()}")) for path in (DECLARATIONS, TARGET_CLAIMS))
     return check, sentence_judgements(model, pointed, verdicts, tree_definitions(tree), values, claims)

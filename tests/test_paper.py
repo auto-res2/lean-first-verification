@@ -49,3 +49,8 @@ def test_condition_definitions():
 
 def test_embedded_keys_skip_comments():
     assert paper.embedded_keys(SOURCE.replace("% メモ 12", "% \\val{鍵}")) == ["outputs.meanProposed.0"]
+
+
+def test_lean_without_comments():
+    text = '/-! 説明 /- 入れ子 -/ -/\nimport X\n-- 行の説明\ndef a : String := "x -- y /- z -/" -- 後ろ\n/-- 説明 -/\nabbrev b (s : String) : Prop := s = "\\"--"\n'
+    assert paper.lean_without_comments(text) == 'import X\n\ndef a : String := "x -- y /- z -/" \n\nabbrev b (s : String) : Prop := s = "\\"--"\n'
