@@ -86,12 +86,13 @@ def test_unreadable_values_are_told_apart_by_address():
 
 def test_generators_carry_the_seed_they_were_made_with():
     generator = {"type": "numpy.random._generator.Generator", "address": 40}
-    raw = [{"file": "src/steps.py", "function": "make_generator", "arguments": {"seed": {"type": "int", "value": 0}}, "returned": generator},
-           {"file": "src/steps.py", "function": "resample", "arguments": {"generator": generator}, "returned": {"type": "NoneType", "value": None}},
-           {"file": "src/steps.py", "function": "other", "arguments": {"generator": {"type": "dict", "address": 40}}}]
+    raw = [{"file": "src/steps.py", "function": "make_generator", "process": 1, "arguments": {"seed": {"type": "int", "value": 0}}, "returned": generator},
+           {"file": "src/steps.py", "function": "resample", "process": 1, "arguments": {"generator": generator}, "returned": {"type": "NoneType", "value": None}},
+           {"file": "src/steps.py", "function": "other", "process": 1, "arguments": {"generator": {"type": "dict", "address": 40}}}]
     calls = record.Builder.__new__(record.Builder).calls({"events": [], "calls": raw})
     assert [(call["seed"], call["generator"]) for call in calls] == [
         (None, None), (0, "numpy.random._generator.Generator"), (None, None)]
+    assert [(call["process"], call["order"]) for call in calls] == [(1, 0), (1, 1), (1, 2)]
 
 
 def test_interaction_checks_read_the_declared_arguments(monkeypatch):

@@ -88,7 +88,8 @@ settings は、引数のうち、値が数、文字列、真偽、None のもの
 arguments は、渡された値のうち、settings に入らないもの（並びは要素に分ける）。returned は、戻り値（並びは要素に分ける。例外で抜けたら空）。
 raised は、例外で抜けたか。reads と writes は、その呼び出しの中で、中身をすべて読んだファイルと、書いたファイル。
 seed と generator は、その呼び出しに渡された乱数生成器の、作ったときのシードと、型の名前（渡されていなければ none）。
-乱数生成器は、実験コードの関数が、引数 seed から作って返したもの。 -/
+乱数生成器は、実験コードの関数が、引数 seed から作って返したもの。
+process は、呼び出しが起きたプロセスの番号。order は、記録全体の中での、呼び出しの始まりの順番（0 から）。 -/
 structure Call where
   function : String
   settings : List (String × String)
@@ -100,6 +101,8 @@ structure Call where
   writes : List ObservedValue
   seed : Option ℕ
   generator : Option String
+  process : ℕ
+  order : ℕ
   deriving DecidableEq, Inhabited
 
 /-- 呼び出しに渡されたもの（引数と、読んだファイル）。 -/
@@ -531,14 +534,17 @@ structure PromptTemplate where
   placeholder : String
   deriving DecidableEq, Inhabited
 
-/-- プロンプトの作成について宣言する値。promptWrites は、プロンプトのフォルダに書く関数と、ファイルの数。template は、ひな形（使わなければ none）。 -/
+/-- プロンプトの作成について宣言する値。promptWrites は、プロンプトのフォルダに書く関数と、ファイルの数。template は、ひな形（使わなければ none）。
+perSeriesLimit は、系列（1 問）ごとの呼び出しの上限（宣言しなければ none）。 -/
 structure DeclaredPromptCreation where
   function : DeclaredFunction
   promptWrites : FolderUse
   template : Option PromptTemplate
+  perSeriesLimit : Option ℕ
   deriving DecidableEq, Inhabited
 
-/-- LLM の呼び出しについて宣言する値（関数の側）。endpoint は、送り先。connections は、実験のプロセスが接続してよい相手。requestCount は、呼び出しの数。 -/
+/-- LLM の呼び出しについて宣言する値（関数の側）。endpoint は、送り先。connections は、実験のプロセスが接続してよい相手。requestCount は、呼び出しの数。
+perSeriesLimit は、系列（1 問）ごとの呼び出しの上限（宣言しなければ none）。 -/
 structure DeclaredLlmCall where
   function : DeclaredFunction
   promptReads : FolderUse
@@ -546,6 +552,7 @@ structure DeclaredLlmCall where
   endpoint : String
   connections : List (String × ℕ)
   requestCount : DeclaredCount
+  perSeriesLimit : Option ℕ
   deriving DecidableEq, Inhabited
 
 /-- LLM の設定値。request は、リクエストの欄（messages を除く。モデルの名前、出力の上限など）。sampling は、推論サーバーの応答に載るサンプリングの設定値。
@@ -557,18 +564,22 @@ structure DeclaredLlmSettings where
   serverVersion : Option String
   deriving DecidableEq, Inhabited
 
-/-- 取り出しについて宣言する値。outputCount は、出力の数（取り出せなかったものも含む）。 -/
+/-- 取り出しについて宣言する値。outputCount は、出力の数（取り出せなかったものも含む）。
+perSeriesLimit は、系列（1 問）ごとの呼び出しの上限（宣言しなければ none）。 -/
 structure DeclaredExtract where
   function : DeclaredFunction
   responseReads : FolderUse
   outputWrites : FolderUse
   outputCount : DeclaredCount
+  perSeriesLimit : Option ℕ
   deriving DecidableEq, Inhabited
 
-/-- 出力の後処理について宣言する値。callCount は、呼び出しの数。seed と generator は、シードと乱数生成器の名前（乱数を使わなければ none）。 -/
+/-- 出力の後処理について宣言する値。callCount は、呼び出しの数。seed と generator は、シードと乱数生成器の名前（乱数を使わなければ none）。
+perSeriesLimit は、系列（1 問）ごとの呼び出しの上限（宣言しなければ none）。 -/
 structure DeclaredPostprocess where
   function : DeclaredFunction
   callCount : DeclaredCount
+  perSeriesLimit : Option ℕ
   seed : Option ℕ
   generator : Option String
   deriving DecidableEq, Inhabited
@@ -699,11 +710,20 @@ structure Exchange where
 
 /-! ## Lean に渡された記録 -/
 
+/-- 観測したプロセス（OS レベルの観測）。parent は親のプロセス（実験の最初のプロセスなら none）。
+started と ended は、起動と終了の時点（それまでに始まった呼び出しの数。呼び出しの order と同じ数え方）。 -/
+structure ObservedProcess where
+  process : ℕ
+  parent : Option ℕ
+  started : ℕ
+  ended : ℕ
+  deriving DecidableEq, Inhabited
+
 /-- 検証器から Lean に渡された値のすべて（Values.lean に書く）。declaredCommit だけは、宣言の値。
 runValueChecks は、関数ごとの、本番の run の評価指標の値が、失敗したものも含めて、そのまま渡された run の数（GitHub と、agent のログの照合）。
 rows は、値の鍵（ObservedValue.key）ごとの、行の SHA-256（行に分けられる値だけ）。modelStructures は、モデルの場所ごとの構造。
 trialScores は、試行の場所ごとの、選択の基準の指標の値。saveEpochs は、保存の関数の呼び出しごとの、その時点のエポック数。
-remoteRun は、別の計算機で動かした実行の値（動かしていなければ none）。 -/
+remoteRun は、別の計算機で動かした実行の値（動かしていなければ none）。processes は、実験のプロセスと、その子孫のプロセス。 -/
 structure Record where
   artifact : Artifact
   downloadedArtifactDigest : String
@@ -720,6 +740,7 @@ structure Record where
   datasetDownloads : List ObservedDatasetFile
   modelDownloads : List ObservedFile
   calls : List Call
+  processes : List ObservedProcess
   folderOperations : List FolderOperation
   fileWriters : List (String × List String)
   connections : List (String × ℕ)
@@ -752,6 +773,21 @@ structure Record where
 
 /-- 関数 f の呼び出し（呼んだ順）。 -/
 abbrev Record.callsOf (record : Record) (f : String) : List Call := record.calls.filter (·.function == f)
+
+/-- 系列（1 問の呼び出しの並び）。自分の呼び出しがある子孫のプロセスごとに、そのプロセスの呼び出しと、
+親のプロセスで、そのプロセスが動いている間に始まった呼び出しを、順に並べたもの。そうしたプロセスが無ければ、記録の呼び出し全体を 1 つの系列とする。 -/
+def Record.series (record : Record) : List (List Call) :=
+  match record.processes.filter (fun p => p.parent.isSome && record.calls.any (·.process == p.process)) with
+  | [] => [record.calls]
+  | children => children.map fun p =>
+      record.calls.filter fun c => c.process == p.process
+        || (some c.process == p.parent && decide (p.started ≤ c.order) && decide (c.order < p.ended))
+
+/-- 関数 f の呼び出しごとに、同じ系列で、それより前に始まった関数 g の呼び出しが返した値を並べたもの（呼び出しの順）。 -/
+def Record.earlierReturnsInSeries (record : Record) (f g : String) : List (List ObservedValue) :=
+  (record.callsOf f).map fun c =>
+    (((record.series.find? fun s => decide (c ∈ s)).getD []).filter
+      fun c' => c'.function == g && decide (c'.order < c.order)).flatMap (·.returned)
 
 /-- 関数 f が送ったリクエスト（中継の記録）。 -/
 abbrev Record.exchangesOf (record : Record) (f : String) : List Exchange := record.exchanges.filter (·.function == f)
@@ -842,6 +878,15 @@ abbrev SeedMatches (record : Record) (f : String) (seed : Option ℕ) : Prop := 
 /-- 乱数の条件（Lean）：関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する。 -/
 abbrev GeneratorMatches (record : Record) (f : String) (generator : Option String) : Prop :=
   ∀ c ∈ record.callsOf f, c.generator = generator
+
+/-- 入力と出力の条件（Lean）：関数 F に渡された X の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである。 -/
+abbrev FromEarlierInSeries (record : Record) (f : String) (X : List ObservedValue) : Prop :=
+  ∀ s ∈ record.series, ∀ c ∈ s, c.function = f → ∀ x ∈ c.inputs, x ∈ X →
+    ∃ c' ∈ s, c'.order < c.order ∧ (x ∈ c'.returned ∨ x ∈ c'.writes)
+
+/-- コードの条件（Lean）：どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合）。 -/
+abbrev CallsWithinSeriesLimit (record : Record) (f : String) (n : Option ℕ) : Prop :=
+  ∀ m ∈ n.toList, ∀ s ∈ record.series, (s.filter (·.function == f)).length ≤ m
 
 /-! ## commit の条件（R0） -/
 
@@ -1088,13 +1133,13 @@ abbrev GeneratesDataset (record : Record) (F : DeclaredGeneration) (Y : List Obs
 
 /-! ### 信頼性条件の定義 -/
 namespace InteractsWithEnvironment
-/-- artifact への記録条件（公理）：実験のプロセスの相互作用の値（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：実験のプロセスの相互作用の値（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される。 -/
 opaque recorded (artifact : Artifact) : Prop
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
 abbrev parsed (record : Record) : Prop :=
-  ParsedFromArtifact record.artifact record.calls ∧ ParsedFromArtifact record.artifact record.interactionChecks
+  ParsedFromArtifact record.artifact record.calls ∧ ParsedFromArtifact record.artifact record.processes ∧ ParsedFromArtifact record.artifact record.interactionChecks
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される。 -/
-abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls ∧ ConvertedMechanically record.interactionChecks
+abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls ∧ ConvertedMechanically record.processes ∧ ConvertedMechanically record.interactionChecks
 /-- コードの条件（Lean）：関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている。 -/
 abbrev functionMatches (record : Record) (F : DeclaredInteraction) : Prop := F.function.settingsMatch record
 /-- 入力と出力の条件（Lean）：どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が環境 E のどれかと入力 Xᵢ、戻り値が観測 Yᵢ のものがある。 -/
@@ -1111,6 +1156,13 @@ abbrev observedFieldsOnly (F : DeclaredInteraction) (Y : List (List ObservedValu
 /-- コードの条件（Lean）：Lean に渡された呼び出しの数は、どの環境でも、宣言した上限以下である。 -/
 abbrev callsWithinLimit (record : Record) (E : List ObservedValue) (F : DeclaredInteraction) : Prop :=
   ∀ e ∈ E, (record.interactionChecks.filter (fun k => k.function == F.function.name && e.checksum == some k.environment)).length ≤ F.callLimit
+/-- 入力と出力の条件（Lean）：どの系列でも、関数 F の呼び出しが受け取った環境は 1 つだけである。 -/
+abbrev oneEnvironmentPerSeries (record : Record) (E : List ObservedValue) (F : DeclaredInteraction) : Prop :=
+  ∀ s ∈ record.series, ∀ c ∈ s, ∀ c' ∈ s, c.function = F.function.name → c'.function = F.function.name →
+    ∀ e ∈ E, (e ∈ c.inputs ↔ e ∈ c'.inputs)
+/-- 入力と出力の条件（Lean）：どの環境も、関数 F の呼び出しがある系列は 1 つだけである。 -/
+abbrev oneSeriesPerEnvironment (record : Record) (E : List ObservedValue) (F : DeclaredInteraction) : Prop :=
+  ∀ e ∈ E, (record.series.filter (fun s => s.any (fun c => c.function == F.function.name && decide (e ∈ c.inputs)))).length ≤ 1
 end InteractsWithEnvironment
 
 /-! ### 定義 -/
@@ -1124,6 +1176,8 @@ abbrev InteractsWithEnvironment (record : Record) (E : List ObservedValue) (X : 
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
   ∧ InteractsWithEnvironment.functionMatches record F ∧ InteractsWithEnvironment.callMaps record E X F Y
+  ∧ FromEarlierInSeries record F.function.name X.flatten
+  ∧ InteractsWithEnvironment.oneEnvironmentPerSeries record E F ∧ InteractsWithEnvironment.oneSeriesPerEnvironment record E F
   ∧ InteractsWithEnvironment.inputsInRanges record F ∧ InteractsWithEnvironment.observedFieldsOnly F Y
   ∧ InteractsWithEnvironment.callsWithinLimit record E F
   ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
@@ -1603,21 +1657,26 @@ abbrev RunsInferenceServer (record : Record) (H : DeclaredInferenceServer) (Z : 
 
 /-! ### 信頼性条件の定義 -/
 namespace CreatesPrompts
-/-- artifact への記録条件（公理）：実験のプロセスのプロンプトの作成の値（読み書きした関数、読み書きしたファイル）は、OS レベルで観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：実験のプロセスのプロンプトの作成の値（読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される。 -/
 opaque recorded (artifact : Artifact) : Prop
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
 abbrev parsed (record : Record) : Prop :=
-  ParsedFromArtifact record.artifact record.calls ∧ ParsedFromArtifact record.artifact record.folderOperations
+  ParsedFromArtifact record.artifact record.calls ∧ ParsedFromArtifact record.artifact record.processes ∧ ParsedFromArtifact record.artifact record.folderOperations
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される。 -/
-abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls ∧ ConvertedMechanically record.folderOperations
+abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls ∧ ConvertedMechanically record.processes ∧ ConvertedMechanically record.folderOperations
 /-- コードの条件（Lean）：Lean に渡されたプロンプトの書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である）。 -/
 abbrev writesMatch (record : Record) (F : DeclaredPromptCreation) : Prop :=
   F.promptWrites.admits (record.operationsOn "write" F.promptWrites.folder)
 /-- 入力と出力の条件（Lean）：どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだデータが Dᵢ、書き込んだプロンプトが Pᵢ のものがある。 -/
 abbrev callsMap (record : Record) (D : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
   D.length = P.length ∧ ∀ p ∈ D.zip P, ∃ c ∈ record.callsOf F.function.name, (∀ d ∈ p.1, d ∈ c.inputs) ∧ p.2 ∈ c.writes
-/-- 入力と出力の条件（Lean）：Lean に渡された記録で、データ W のどの値も、どれかの Dᵢ に入っている。 -/
-abbrev requiredDataPassed (D : List (List ObservedValue)) (W : List ObservedValue) : Prop := ∀ w ∈ W, ∃ ds ∈ D, w ∈ ds
+/-- 入力と出力の条件（Lean）：どの i でも、データ Wᵢ は、プロンプト Pᵢ を書いた関数 F の呼び出しに渡されている。 -/
+abbrev requiredDataPassed (record : Record) (W : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
+  W.length = P.length ∧ ∀ p ∈ W.zip P, ∃ c ∈ record.callsOf F.function.name, p.2 ∈ c.writes ∧ ∀ w ∈ p.1, w ∈ c.inputs
+/-- 入力と出力の条件（Lean）：どの i でも、プロンプト Pᵢ を書いた呼び出しに渡されたもののうち W に入るものは、Wᵢ に入っている。 -/
+abbrev onlyOwnRequiredData (record : Record) (W : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
+  W.length = P.length ∧ ∀ p ∈ W.zip P, ∀ c ∈ record.callsOf F.function.name, p.2 ∈ c.writes →
+    ∀ x ∈ c.inputs, x ∈ W.flatten → x ∈ p.1
 /-- 入力と出力の条件（Lean）：（ひな形を使う場合）どの i でも、プロンプト Pᵢ は、宣言したプロンプトのひな形に、データ Dᵢ を埋め込んだものと一致する。 -/
 abbrev templateApplied (record : Record) (D : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
   ∀ t ∈ F.template.toList, ∃ k ∈ record.promptTemplateChecks,
@@ -1625,8 +1684,8 @@ abbrev templateApplied (record : Record) (D : List (List ObservedValue)) (F : De
 end CreatesPrompts
 
 /-! ### 定義 -/
-/-- データ D から、関数 F で、プロンプト P を作る（データ W は、どれかのプロンプトに必ず渡す）。 -/
-abbrev CreatesPrompts (record : Record) (D : List (List ObservedValue)) (W : List ObservedValue) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
+/-- データ D から、関数 F で、プロンプト P を作る（どの i でも、データ Wᵢ はプロンプト Pᵢ を書く呼び出しに渡す）。 -/
+abbrev CreatesPrompts (record : Record) (D : List (List ObservedValue)) (W : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
   R0 record ∧ CreatesPrompts.recorded record.artifact
   ∧ DigestMatches record ∧ CreatesPrompts.parsed record ∧ CreatesPrompts.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
@@ -1634,14 +1693,15 @@ abbrev CreatesPrompts (record : Record) (D : List (List ObservedValue)) (W : Lis
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
-  ∧ CreatesPrompts.writesMatch record F ∧ CreatesPrompts.callsMap record D F P ∧ CreatesPrompts.requiredDataPassed D W
+  ∧ CreatesPrompts.writesMatch record F ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
+  ∧ CreatesPrompts.callsMap record D F P ∧ CreatesPrompts.requiredDataPassed record W F P ∧ CreatesPrompts.onlyOwnRequiredData record W F P
   ∧ CreatesPrompts.templateApplied record D F P
 
 /-! ## LLM の呼び出し -/
 
 /-! ### 信頼性条件の定義 -/
 namespace CallsLlm
-/-- artifact への記録条件（公理）：実験のプロセスの LLM の呼び出しの値（読み書きした関数、読み書きしたファイル、接続先）は、OS レベルで観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：実験のプロセスの LLM の呼び出しの値（読み書きした関数、読み書きしたファイル、接続先、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される。 -/
 opaque recorded (artifact : Artifact) : Prop
 /-- artifact への記録条件（公理）：実験のプロセスの通信の値（送り先、リクエスト、レスポンス）は、プロセスの外の中継で観測され、artifact に記録される。 -/
 opaque exchangesRecorded (artifact : Artifact) : Prop
@@ -1649,11 +1709,11 @@ opaque exchangesRecorded (artifact : Artifact) : Prop
 abbrev connectionsOnlyRelay (record : Record) (F : DeclaredLlmCall) : Prop := record.connections = F.connections
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
 abbrev parsed (record : Record) : Prop :=
-  ParsedFromArtifact record.artifact record.calls ∧ ParsedFromArtifact record.artifact record.folderOperations
+  ParsedFromArtifact record.artifact record.calls ∧ ParsedFromArtifact record.artifact record.processes ∧ ParsedFromArtifact record.artifact record.folderOperations
   ∧ ParsedFromArtifact record.artifact record.connections ∧ ParsedFromArtifact record.artifact record.exchanges
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される。 -/
 abbrev converted (record : Record) : Prop :=
-  ConvertedMechanically record.calls ∧ ConvertedMechanically record.folderOperations
+  ConvertedMechanically record.calls ∧ ConvertedMechanically record.processes ∧ ConvertedMechanically record.folderOperations
   ∧ ConvertedMechanically record.connections ∧ ConvertedMechanically record.exchanges
 /-- コードの条件（Lean）：Lean に渡されたレスポンスの書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である）。 -/
 abbrev responseWritesMatch (record : Record) (F : DeclaredLlmCall) : Prop :=
@@ -1708,7 +1768,9 @@ abbrev CallsLlm (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall)
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
   ∧ CallsLlm.responseWritesMatch record F ∧ CallsLlm.requestsMatch record F θ ∧ CallsLlm.promptReadsMatch record F
+  ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
   ∧ CallsLlm.requestPromptsMatch record P F ∧ CallsLlm.writtenResponsesMatchRelay record F ∧ CallsLlm.callsMap record P F A
+  ∧ FromEarlierInSeries record F.function.name P
   ∧ CallsLlm.modelMatches record F M ∧ CallsLlm.samplingMatches record F θ ∧ CallsLlm.sentToStartedServer record F
   ∧ CallsLlm.noAnswerInPrompts record F ∧ CallsLlm.requestCountMatches record F
   ∧ CallsLlm.seedMatches record F θ ∧ CallsLlm.serverVersionMatches record F θ
@@ -1717,13 +1779,13 @@ abbrev CallsLlm (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall)
 
 /-! ### 信頼性条件の定義 -/
 namespace ExtractsOutputs
-/-- artifact への記録条件（公理）：実験のプロセスの取り出しの値（関数の名前、引数、読み書きした関数、読み書きしたファイル）は、OS レベルで観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：実験のプロセスの取り出しの値（関数の名前、引数、読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される。 -/
 opaque recorded (artifact : Artifact) : Prop
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
 abbrev parsed (record : Record) : Prop :=
-  ParsedFromArtifact record.artifact record.calls ∧ ParsedFromArtifact record.artifact record.folderOperations
+  ParsedFromArtifact record.artifact record.calls ∧ ParsedFromArtifact record.artifact record.processes ∧ ParsedFromArtifact record.artifact record.folderOperations
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される。 -/
-abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls ∧ ConvertedMechanically record.folderOperations
+abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls ∧ ConvertedMechanically record.processes ∧ ConvertedMechanically record.folderOperations
 /-- コードの条件（Lean）：Lean に渡された出力の書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である）。 -/
 abbrev outputWritesMatch (record : Record) (F : DeclaredExtract) : Prop :=
   F.outputWrites.admits (record.operationsOn "write" F.outputWrites.folder)
@@ -1751,18 +1813,21 @@ abbrev ExtractsOutputs (record : Record) (A : List ObservedValue) (F : DeclaredE
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
   ∧ ExtractsOutputs.outputWritesMatch record F ∧ ExtractsOutputs.responseReadsMatch record F
-  ∧ ExtractsOutputs.callsMap record A F O ∧ ExtractsOutputs.fromInputs record F O ∧ ExtractsOutputs.outputCountMatches F O
+  ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
+  ∧ ExtractsOutputs.callsMap record A F O ∧ FromEarlierInSeries record F.function.name A
+  ∧ ExtractsOutputs.fromInputs record F O ∧ ExtractsOutputs.outputCountMatches F O
 
 /-! ## 出力の後処理 -/
 
 /-! ### 信頼性条件の定義 -/
 namespace Postprocesses
-/-- artifact への記録条件（公理）：実験のプロセスの後処理の値（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：実験のプロセスの後処理の値（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される。 -/
 opaque recorded (artifact : Artifact) : Prop
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
-abbrev parsed (record : Record) : Prop := ParsedFromArtifact record.artifact record.calls
+abbrev parsed (record : Record) : Prop :=
+  ParsedFromArtifact record.artifact record.calls ∧ ParsedFromArtifact record.artifact record.processes
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される。 -/
-abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls
+abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls ∧ ConvertedMechanically record.processes
 /-- コードの条件（Lean）：Lean に渡された後処理の呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である）。 -/
 abbrev callCountMatches (record : Record) (F : DeclaredPostprocess) : Prop := F.callCount.admits (record.callsOf F.function.name).length = true
 /-- コードの条件（Lean）：関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている。 -/
@@ -1786,8 +1851,10 @@ abbrev Postprocesses (record : Record) (Yhat D : List (List ObservedValue)) (F :
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
-  ∧ Postprocesses.callCountMatches record F ∧ Postprocesses.functionMatches record F
-  ∧ Postprocesses.callMaps record Yhat D F O ∧ Postprocesses.onlyOutputs record Yhat D F
+  ∧ Postprocesses.callCountMatches record F ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
+  ∧ Postprocesses.functionMatches record F
+  ∧ Postprocesses.callMaps record Yhat D F O ∧ FromEarlierInSeries record F.function.name (Yhat ++ D).flatten
+  ∧ Postprocesses.onlyOutputs record Yhat D F
   ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
 
 /-! ## 評価指標の計算 -/

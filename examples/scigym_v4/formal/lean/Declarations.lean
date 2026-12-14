@@ -501,7 +501,8 @@ def proposed : DeclaredPromptCreation :=
                   settings := [("template", json Specifications.PROPOSED_TEMPLATE), ("placeholder", json Specifications.PLACEHOLDER),
                                ("prompt_folder", json "results/proposed/prompts")] }
     promptWrites := { folder := "results/proposed/prompts", functions := [("scigym_steps.create_prompt_proposed", .exactly 137)] }
-    template := some { template := Specifications.PROPOSED_TEMPLATE, placeholder := Specifications.PLACEHOLDER } }
+    template := some { template := Specifications.PROPOSED_TEMPLATE, placeholder := Specifications.PLACEHOLDER }
+    perSeriesLimit := none }
 
 -- 提案の枝で、LLM を呼ぶ関数
 def llmP : DeclaredLlmCall :=
@@ -521,7 +522,8 @@ def llmP : DeclaredLlmCall :=
     responseWrites := { folder := "results/proposed/responses", functions := [("scigym_steps.ask_proposed", .exactly 137)] }
     endpoint := "http://127.0.0.1:18081/v1/chat/completions"
     connections := [("127.0.0.1", 18080)]
-    requestCount := .exactly 137 }
+    requestCount := .exactly 137
+    perSeriesLimit := none }
 
 -- 提案の枝で、レスポンスから出力（反応の要素）を取り出す関数
 def extractP : DeclaredExtract :=
@@ -530,7 +532,8 @@ def extractP : DeclaredExtract :=
                                ("element_pattern", json Specifications.ELEMENT_PATTERN)] }
     responseReads := { folder := "results/proposed/responses", functions := [("scigym_steps.extract_proposed", .exactly 137)] }
     outputWrites := { folder := "results/proposed/outputs", functions := [("scigym_steps.extract_proposed", .exactly 137)] }
-    outputCount := .exactly 137 }
+    outputCount := .exactly 137
+    perSeriesLimit := none }
 
 -- 提案の枝で、問題ごとに STE を計算する関数
 def steP : DeclaredEvaluate :=
@@ -559,7 +562,8 @@ def baseline : DeclaredPromptCreation :=
                   settings := [("template", json Specifications.BASELINE_TEMPLATE), ("placeholder", json Specifications.PLACEHOLDER),
                                ("prompt_folder", json "results/baseline/prompts")] }
     promptWrites := { folder := "results/baseline/prompts", functions := [("scigym_steps.create_prompt_baseline", .exactly 137)] }
-    template := some { template := Specifications.BASELINE_TEMPLATE, placeholder := Specifications.PLACEHOLDER } }
+    template := some { template := Specifications.BASELINE_TEMPLATE, placeholder := Specifications.PLACEHOLDER }
+    perSeriesLimit := none }
 
 -- ベースラインの枝で、LLM を呼ぶ関数
 def llmB : DeclaredLlmCall :=
@@ -579,7 +583,8 @@ def llmB : DeclaredLlmCall :=
     responseWrites := { folder := "results/baseline/responses", functions := [("scigym_steps.ask_baseline", .exactly 137)] }
     endpoint := "http://127.0.0.1:18081/v1/chat/completions"
     connections := [("127.0.0.1", 18080)]
-    requestCount := .exactly 137 }
+    requestCount := .exactly 137
+    perSeriesLimit := none }
 
 -- ベースラインの枝で、レスポンスから出力（反応の要素）を取り出す関数
 def extractB : DeclaredExtract :=
@@ -588,7 +593,8 @@ def extractB : DeclaredExtract :=
                                ("element_pattern", json Specifications.ELEMENT_PATTERN)] }
     responseReads := { folder := "results/baseline/responses", functions := [("scigym_steps.extract_baseline", .exactly 137)] }
     outputWrites := { folder := "results/baseline/outputs", functions := [("scigym_steps.extract_baseline", .exactly 137)] }
-    outputCount := .exactly 137 }
+    outputCount := .exactly 137
+    perSeriesLimit := none }
 
 -- ベースラインの枝で、問題ごとに STE を計算する関数
 def steB : DeclaredEvaluate :=

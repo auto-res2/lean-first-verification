@@ -14,6 +14,7 @@ ML 研究でよく取る工程について、宣言するものと、検証す�
 - Lean に渡された記録（`record : Record`）は、検証器から Lean に渡された値のすべて。研究ごとに、値を 1 つ、Lean の値のファイルに書く。宣言した commit だけは、宣言の値
 - その工程で使わないもの（シード、正解のファイル、ブラックリストなど）は、宣言を空（none、空の並び）にする。行は、空のときも置く
 - 同じ関数を繰り返し呼ぶ工程では、入力と出力の変数を、呼び出しごとの並びにする（i 番目どうしが同じ呼び出し）。1 回だけの工程は、長さ 1 の並びにする
+- 系列は、1 問（環境との相互作用の 1 つの環境）の呼び出しの並び。観測が記録した、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番から決まる。自分の呼び出しがある子孫のプロセスごとに、そのプロセスの呼び出しと、親のプロセスでそのプロセスが動いている間に始まった呼び出しを、1 つの系列とする。そうしたプロセスが無ければ、記録の呼び出し全体を 1 つの系列とする（Lean: `Record.series`）。実験コードは、1 問ずつ手法を別のプロセスで動かし、1 つのプロセスで同時に複数の問題を扱わない
 - 宣言する数（呼び出しの数、エポック数、試行の回数、出力の数、ファイルの数）は、ちょうどの数か、上限（実行中に決まる繰り返しの場合）のどちらかで宣言する
 - どの定義も、先頭に commit の条件（R0）を持つ。どの定義にも入るので、共通にしている
 - 条件は列挙し切れない（随時、修正・拡張する）ので、この表にあるものを満たすことを、「信頼できる」とする
@@ -75,6 +76,15 @@ ML 研究でよく取る工程について、宣言するものと、検証す�
 |---|---|---|---|
 | 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
 | 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
+
+### 系列
+
+引数 f は関数の名前。X は、関数 F に渡される値のうち、同じ系列の前の呼び出しから来るべきもの。n は、系列ごとの呼び出しの上限（宣言しなければ none で、確かめない）。
+
+| 条件名 | 検証するもの | 検証器 | Lean |
+|---|---|---|---|
+| 入力と出力の条件 | 関数 F に渡された X の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである | Lean | `FromEarlierInSeries` |
+| コードの条件 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
 
 ### agent がその場所の中身を閲覧していない（R の中で使う補助）
 
@@ -248,7 +258,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
 | commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
-| artifact への記録条件 | 実験のプロセスの相互作用の値（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `InteractsWithEnvironment.recorded` |
+| artifact への記録条件 | 実験のプロセスの相互作用の値（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `InteractsWithEnvironment.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `InteractsWithEnvironment.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `InteractsWithEnvironment.converted` |
@@ -263,6 +273,9 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `InteractsWithEnvironment.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が環境 E のどれかと入力 Xᵢ、戻り値が観測 Yᵢ のものがある | Lean | `InteractsWithEnvironment.callMaps` |
+| 〃 | 関数 F に渡された入力 X の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである | Lean | `FromEarlierInSeries` |
+| 〃 | どの系列でも、関数 F の呼び出しが受け取った環境は 1 つだけである | Lean | `InteractsWithEnvironment.oneEnvironmentPerSeries` |
+| 〃 | どの環境も、関数 F の呼び出しがある系列は 1 つだけである | Lean | `InteractsWithEnvironment.oneSeriesPerEnvironment` |
 | コードの条件 | Lean に渡された入力は、どの呼び出しでも、宣言した範囲に入っている | Lean | `InteractsWithEnvironment.inputsInRanges` |
 | リーク防止の条件 | 観測 Y のどの値でも、項目は宣言した観測の項目だけである | Lean | `InteractsWithEnvironment.observedFieldsOnly` |
 | コードの条件 | Lean に渡された呼び出しの数は、どの環境でも、宣言した上限以下である | Lean | `InteractsWithEnvironment.callsWithinLimit` |
@@ -637,19 +650,19 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 ### プロンプトの作成
 
-**定義**: データ D から、関数 F で、プロンプト P を作る（データ W は、どれかのプロンプトに必ず渡す）（Lean: `CreatesPrompts record D W F P`）
+**定義**: データ D から、関数 F で、プロンプト P を作る（どの i でも、データ Wᵢ はプロンプト Pᵢ を書く呼び出しに渡す）（Lean: `CreatesPrompts record D W F P`）
 
 | 変数 | 役割 | Lean の型 | 中身 |
 |---|---|---|---|
 | D | 入力 | `List (List ObservedValue)` | プロンプトに入れるデータ |
-| W | 入力 | `List ObservedValue` | どれかのプロンプトに必ず渡すデータ（無ければ空） |
-| F | 宣言 | `DeclaredPromptCreation` | プロンプトの作成の関数、仕様 S、プロンプトのフォルダに書く関数とファイルの数、プロンプトのひな形（使わなければ none） |
+| W | 入力 | `List (List ObservedValue)` | プロンプトごとの、必ず渡すデータ（無ければ、プロンプトごとに空） |
+| F | 宣言 | `DeclaredPromptCreation` | プロンプトの作成の関数、仕様 S、プロンプトのフォルダに書く関数とファイルの数、プロンプトのひな形（使わなければ none）、系列ごとの呼び出しの上限（宣言しなければ none） |
 | P | 出力 | `List ObservedValue` | 書き込んだプロンプトのファイル |
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
 | commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
-| artifact への記録条件 | 実験のプロセスのプロンプトの作成の値（読み書きした関数、読み書きしたファイル）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `CreatesPrompts.recorded` |
+| artifact への記録条件 | 実験のプロセスのプロンプトの作成の値（読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `CreatesPrompts.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `CreatesPrompts.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `CreatesPrompts.converted` |
@@ -663,8 +676,10 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡されたプロンプトの書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `CreatesPrompts.writesMatch` |
+| 〃 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだデータが Dᵢ、書き込んだプロンプトが Pᵢ のものがある | Lean | `CreatesPrompts.callsMap` |
-| 〃 | Lean に渡された記録で、データ W のどの値も、どれかの Dᵢ に入っている | Lean | `CreatesPrompts.requiredDataPassed` |
+| 〃 | どの i でも、データ Wᵢ は、プロンプト Pᵢ を書いた関数 F の呼び出しに渡されている | Lean | `CreatesPrompts.requiredDataPassed` |
+| 〃 | どの i でも、プロンプト Pᵢ を書いた呼び出しに渡されたもののうち W に入るものは、Wᵢ に入っている | Lean | `CreatesPrompts.onlyOwnRequiredData` |
 | 〃 | （ひな形を使う場合）どの i でも、プロンプト Pᵢ は、宣言したプロンプトのひな形に、データ Dᵢ を埋め込んだものと一致する | Lean | `CreatesPrompts.templateApplied` |
 
 ### LLM の呼び出し
@@ -674,7 +689,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 変数 | 役割 | Lean の型 | 中身 |
 |---|---|---|---|
 | P | 入力 | `List ObservedValue` | 送るプロンプトのファイル |
-| F | 宣言 | `DeclaredLlmCall` | 呼び出しの関数、仕様 S、プロンプトのフォルダを読む関数とファイルの数、レスポンスのフォルダに書く関数とファイルの数、送り先、実験のプロセスが接続してよい相手、呼び出しの数 |
+| F | 宣言 | `DeclaredLlmCall` | 呼び出しの関数、仕様 S、プロンプトのフォルダを読む関数とファイルの数、レスポンスのフォルダに書く関数とファイルの数、送り先、実験のプロセスが接続してよい相手、呼び出しの数、系列ごとの呼び出しの上限（宣言しなければ none） |
 | M | 宣言 | `String` | レスポンスのモデルの名前 |
 | θ | 宣言 | `DeclaredLlmSettings` | リクエストの設定（モデルの名前、出力の上限など）、サンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）、シードと推論サーバーの版（乱数を使わなければ none） |
 | A | 出力 | `List ObservedValue` | 書き込んだレスポンスのファイル |
@@ -682,7 +697,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
 | commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
-| artifact への記録条件 | 実験のプロセスの LLM の呼び出しの値（読み書きした関数、読み書きしたファイル、接続先）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `CallsLlm.recorded` |
+| artifact への記録条件 | 実験のプロセスの LLM の呼び出しの値（読み書きした関数、読み書きしたファイル、接続先、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `CallsLlm.recorded` |
 | 〃 | 実験のプロセスの通信の値（送り先、リクエスト、レスポンス）は、プロセスの外の中継で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `CallsLlm.exchangesRecorded` |
 | 〃 | Lean に渡された実験のプロセスの接続先は、中継だけである | Lean | `CallsLlm.connectionsOnlyRelay` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
@@ -700,9 +715,11 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | Lean に渡されたレスポンスの書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `CallsLlm.responseWritesMatch` |
 | 〃 | Lean に渡されたリクエストの送り先と設定（モデルの名前、出力の上限）は、すべてのリクエストで、宣言と一致する | Lean | `CallsLlm.requestsMatch` |
 | 〃 | Lean に渡されたプロンプトの読み込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `CallsLlm.promptReadsMatch` |
+| 〃 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
 | 入力と出力の条件 | 関数 F のリクエストのプロンプトはすべてプロンプト P と一致する（並びは問わない） | Lean | `CallsLlm.requestPromptsMatch` |
 | 〃 | 関数 F が書き込んだレスポンスは、すべて中継が記録したレスポンスと一致する（並びは問わない） | Lean | `CallsLlm.writtenResponsesMatchRelay` |
 | 〃 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだプロンプトが Pᵢ、書き込んだレスポンスが Aᵢ のものがある | Lean | `CallsLlm.callsMap` |
+| 〃 | 関数 F に渡されたプロンプト P の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである | Lean | `FromEarlierInSeries` |
 | 宣言一致の条件 | 成功したどのレスポンスでも、モデルの名前は宣言と一致する | Lean | `CallsLlm.modelMatches` |
 | 〃 | 成功したどのレスポンスでも、サンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は宣言と一致する | Lean | `CallsLlm.samplingMatches` |
 | 〃 | Lean に渡された関数 F のリクエストの送り先はすべて検証機構が起動した推論サーバーである | Lean | `CallsLlm.sentToStartedServer` |
@@ -718,13 +735,13 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 変数 | 役割 | Lean の型 | 中身 |
 |---|---|---|---|
 | A | 入力 | `List ObservedValue` | レスポンスのファイル |
-| F | 宣言 | `DeclaredExtract` | 取り出しの関数、仕様 S、レスポンスのフォルダを読む関数とファイルの数、出力のフォルダに書く関数とファイルの数、出力の数（取り出せなかったものも含む） |
+| F | 宣言 | `DeclaredExtract` | 取り出しの関数、仕様 S、レスポンスのフォルダを読む関数とファイルの数、出力のフォルダに書く関数とファイルの数、出力の数（取り出せなかったものも含む）、系列ごとの呼び出しの上限（宣言しなければ none） |
 | O | 出力 | `List ObservedValue` | 書き込んだ出力のファイル（取り出せなかったものは、空） |
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
 | commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
-| artifact への記録条件 | 実験のプロセスの取り出しの値（関数の名前、引数、読み書きした関数、読み書きしたファイル）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `ExtractsOutputs.recorded` |
+| artifact への記録条件 | 実験のプロセスの取り出しの値（関数の名前、引数、読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `ExtractsOutputs.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `ExtractsOutputs.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `ExtractsOutputs.converted` |
@@ -739,7 +756,9 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された出力の書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `ExtractsOutputs.outputWritesMatch` |
 | 〃 | Lean に渡されたレスポンスの読み込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `ExtractsOutputs.responseReadsMatch` |
+| 〃 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだレスポンスが Aᵢ、書き込んだ出力が Oᵢ のものがある | Lean | `ExtractsOutputs.callsMap` |
+| 〃 | 関数 F に渡されたレスポンス A の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである | Lean | `FromEarlierInSeries` |
 | 〃 | 関数 F の取り出しの出力はすべて O であり、どれも空か F に渡されたものの文だけから成る | Lean | `ExtractsOutputs.fromInputs` |
 | チェリーピックの条件 | Lean に渡された取り出しの出力の数は、取り出せなかったものも含めて、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `ExtractsOutputs.outputCountMatches` |
 
@@ -751,13 +770,13 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 |---|---|---|---|
 | Ŷ | 入力 | `List (List ObservedValue)` | 後処理に渡す出力（推論の予測値や、LLM から取り出した出力。Lean の名前は `Yhat`） |
 | D | 入力 | `List (List ObservedValue)` | 後処理に使うデータ（データを使わない後処理では、空） |
-| F | 宣言 | `DeclaredPostprocess` | 後処理の関数、引数（設定値）、仕様 S、呼び出しの数、シードと乱数生成器の名前（乱数を使わなければ none） |
+| F | 宣言 | `DeclaredPostprocess` | 後処理の関数、引数（設定値）、仕様 S、呼び出しの数、系列ごとの呼び出しの上限（宣言しなければ none）、シードと乱数生成器の名前（乱数を使わなければ none） |
 | O | 出力 | `List (List ObservedValue)` | 後処理の関数が返した出力 |
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
 | commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
-| artifact への記録条件 | 実験のプロセスの後処理の値（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Postprocesses.recorded` |
+| artifact への記録条件 | 実験のプロセスの後処理の値（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Postprocesses.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `Postprocesses.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `Postprocesses.converted` |
@@ -771,8 +790,10 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された後処理の呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `Postprocesses.callCountMatches` |
+| 〃 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
 | 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `Postprocesses.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が出力 Ŷᵢ とデータ Dᵢ、戻り値が出力 Oᵢ のものがある | Lean | `Postprocesses.callMaps` |
+| 〃 | 関数 F に渡された出力 Ŷ とデータ D の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである | Lean | `FromEarlierInSeries` |
 | リーク防止の条件 | Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたものは、どれか 1 つの出力 Ŷᵢ とデータ Dᵢ だけである | Lean | `Postprocesses.onlyOutputs` |
 | 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
 | 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |

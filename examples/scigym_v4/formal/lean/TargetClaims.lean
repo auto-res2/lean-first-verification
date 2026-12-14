@@ -12,6 +12,9 @@ def returnedOf (record : Record) (f : String) : List ObservedValue := (record.ca
 -- 関数 f の呼び出しの、戻り値の最初の要素を、呼び出しの順に並べたもの
 def firstReturnedOf (record : Record) (f : String) : List ObservedValue := (record.callsOf f).filterMap (·.returned.head?)
 
+-- 関数 f の呼び出しごとの、空の並び（必ず渡すデータが無いプロンプトの作成の W）
+def noData (record : Record) (f : String) : List (List ObservedValue) := (record.callsOf f).map (fun _ => [])
+
 -- 関数 f が書いたファイルを、呼び出しの順に並べたもの
 def writtenOf (record : Record) (f : String) : List ObservedValue := (record.callsOf f).flatMap (·.writes)
 
@@ -48,7 +51,7 @@ def C5 (record : Record) : Prop := DownloadsModel record model (modelFileOf reco
 def C6 (record : Record) : Prop := RunsInferenceServer record server (modelFileOf record model.location)
 
 -- データセットの各問題から、関数 proposed で、提案のひな形のプロンプトを作る
-def C7 (record : Record) : Prop := CreatesPrompts record ((dataset record).map ([·])) [] proposed (writtenOf record proposed.function.name)
+def C7 (record : Record) : Prop := CreatesPrompts record ((dataset record).map ([·])) (noData record proposed.function.name) proposed (writtenOf record proposed.function.name)
 
 -- 提案のひな形のプロンプトを、関数 llmP で、LLM（モデル servedModel、設定値 settings）に送り、レスポンスを受け取る
 def C8 (record : Record) : Prop :=
@@ -67,7 +70,7 @@ def C11 (record : Record) : Prop :=
   Aggregates record [firstReturnedOf record steP.function.name] meanP [aggregateOf record meanP.function.name]
 
 -- データセットの各問題から、関数 baseline で、ベースラインのひな形のプロンプトを作る
-def C12 (record : Record) : Prop := CreatesPrompts record ((dataset record).map ([·])) [] baseline (writtenOf record baseline.function.name)
+def C12 (record : Record) : Prop := CreatesPrompts record ((dataset record).map ([·])) (noData record baseline.function.name) baseline (writtenOf record baseline.function.name)
 
 -- ベースラインのひな形のプロンプトを、関数 llmB で、LLM（モデル servedModel、設定値 settings）に送り、レスポンスを受け取る
 def C13 (record : Record) : Prop :=
