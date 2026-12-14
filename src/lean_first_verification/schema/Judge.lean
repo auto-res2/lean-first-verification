@@ -115,9 +115,10 @@ unsafe def counterexamples (e : Expr) : MetaM (Array String) := do
       let inst ← synthInstance (mkApp (mkConst ``Decidable) prop)
       let test ← mkLambdaFVars #[i] (mkApp (mkConst ``not) (mkApp2 (mkConst ``Decidable.decide) prop inst))
       let indices ← mkAppM ``List.filter #[test, ← mkAppM ``List.range #[← mkAppM ``List.length #[list]]]
-      evalExpr (List Nat) (mkApp (mkConst ``List [levelZero]) (mkConst ``Nat)) indices
+      evalExpr (List Nat) (mkApp (mkConst ``List [Level.zero]) (mkConst ``Nat)) indices
     -- 外の段の要素の中の並びは、「その中」と書く
-    let shown := if list.isAppOf ``List.getD then "その中" else s!"{← ppExpr list} "
+    let printed ← ppExpr list
+    let shown := if list.isAppOf ``List.getD then "その中" else s!"{printed} "
     let mut found := #[]
     for i in failing.take counterexampleLimit do
       let inner ← counterexamples (rest.replaceFVar x (← elementAt (mkNatLit i)))
