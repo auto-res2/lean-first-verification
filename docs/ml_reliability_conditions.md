@@ -436,14 +436,14 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 |---|---|---|---|
 | M | 入力 | `List ObservedValue` | 学習の前のモデル |
 | D | 入力 | `List (List ObservedValue)` | 学習のデータ |
-| F | 宣言 | `DeclaredTraining` | 学習の関数、仕様 S、1 エポックごとに呼ぶ関数、最適化手法（名前、設定値）、損失関数、シードと乱数生成器の名前（乱数を使わなければ none） |
+| F | 宣言 | `DeclaredTraining` | 学習の関数、仕様 S（最適化手法と損失関数は、その構成に書く）、1 エポックごとに呼ぶ関数、シードと乱数生成器の名前（乱数を使わなければ none） |
 | θ | 宣言 | `DeclaredTrainingSettings` | 引数（設定値）、エポック数、設定値をその場で生成する探索の範囲（探索でなければ none） |
 | M′ | 出力 | `List ObservedValue` | 学習の関数が返したモデル（Lean の名前は `M'`） |
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
 | commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
-| artifact への記録条件 | 実験のプロセスの学習の値（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、使われた最適化手法と損失関数、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Trains.recorded` |
+| artifact への記録条件 | 実験のプロセスの学習の値（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Trains.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `Trains.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `Trains.converted` |
@@ -457,7 +457,6 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された関数の名前と引数（設定値）は、宣言と一致する | Lean | `Trains.settingsMatch` |
-| 〃 | Lean に渡された最適化手法（名前、設定値）と損失関数は、宣言と一致する | Lean | `Trains.optimizerMatches` |
 | 〃 | （設定値をその場で生成する探索の場合）Lean に渡された引数（設定値）は、どの試行でも、宣言した範囲に入っている | Lean | `Trains.settingsInRanges` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力がモデル Mᵢ とデータ Dᵢ、戻り値がモデル M′ᵢ のものがある | Lean | `Trains.callMaps` |
 | リーク防止の条件 | Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたデータは、どれか 1 つのデータ Dᵢ だけである | Lean | `Trains.onlyInputData` |

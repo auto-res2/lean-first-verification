@@ -88,6 +88,9 @@ def test_calls_are_recorded_with_arguments_and_returned_values(tmp_path):
     assert calls[2].get("raised") and "returned" not in calls[2]
     assert plain(calls[3]["returned"]) == "スレッド" + "x" * 5000
     assert calls[3]["thread"] != calls[1]["thread"]
+    # 外側の呼び出しは、同じスレッドで実行中の呼び出し。別のスレッドの呼び出しには無い
+    outer = next(index for index, call in enumerate(record["calls"]) if call["function"] == "experiment.call_functions")
+    assert calls[1]["parent"] == outer and calls[3]["parent"] is None
 
 
 def test_a_partial_read_is_recorded_with_its_byte_count(tmp_path):

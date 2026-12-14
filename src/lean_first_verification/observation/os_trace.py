@@ -257,7 +257,8 @@ def python_object(thread: int, address: int, contents: bool, budget: list[int] |
     """相手のメモリの、Python の値。型の名前と、場所（同じ値が、どこに渡ったかを、場所で追える）。
 
     contents（CPython 3.12 と 3.13）なら、中身も読む。None、真偽、整数、小数、文字列は、値。バイト列は、長さと SHA-256。
-    並び（list、tuple）は、要素ごとに同じ形（要素の数の上限は VALUE_LIMIT）。numpy の配列は、形と、C の並びで隙間なく並ぶなら、値のバイト列の SHA-256。
+    並び（list、tuple）は、要素ごとに同じ形（要素の数の上限は VALUE_LIMIT）。numpy の配列は、形と、C の並びで隙間なく並ぶなら、値のバイト列の SHA-256 と、
+    行（先頭の次元）ごとのバイト列の SHA-256（行の数の上限は VALUE_LIMIT）。
     ほかの型（辞書、モデルなど）は、型の名前と場所だけ。"""
     if address == 0:
         return None
@@ -308,7 +309,12 @@ def read_object(thread: int, address: int, contents: bool, budget: list[int]) ->
         # C の並びで隙間なく並ぶなら、長さが 2 以上の最後の次元の間隔が、1 つの値のバイト数（長さ 1 の次元の間隔は、何でもよいため）
         spans = [stride for length, stride in zip(shape, strides) if length > 1]
         if flags & 1 and spans and spans[-1] > 0:
-            value["sha256"] = hashlib.sha256(read_bytes(thread, data, spans[-1] * math.prod(shape))).hexdigest()
+            raw = read_bytes(thread, data, spans[-1] * math.prod(shape))
+            value["sha256"] = hashlib.sha256(raw).hexdigest()
+            if shape[0] <= budget[0]:
+                budget[0] -= shape[0]
+                size = len(raw) // shape[0]
+                value["rows"] = [hashlib.sha256(raw[index * size:(index + 1) * size]).hexdigest() for index in range(shape[0])]
     return value
 
 
@@ -428,8 +434,9 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
             thread_state, frame = trampoline_arguments(registers)
             step_over_entry(thread, registers, place, shape)
             # eventsBefore と eventsAfter は、呼び出しの間に記録した操作（events の番号の範囲）。どの呼び出しが読み書きしたかを、これで引く
+            # parent は、同じスレッドで実行中の、外側の呼び出し（calls の番号）
             call = {"function": function, "file": os.path.relpath(file, start), "process": process, "thread": thread, "arguments": None,
-                    "eventsBefore": len(events)}
+                    "eventsBefore": len(events), "parent": (open_calls.get(thread) or [None])[-1]}
             if process not in minors:
                 minors[process] = python_minor(thread)
             contents, names = minors[process] in (12, 13), parameters.get((process, place))

@@ -6,6 +6,13 @@
   戻り値も、並びは要素に分ける。（列の名前、値）の組の並びは、表や辞書の 1 行として分けない（項目の名前と、値の並びの SHA-256 を持つ）。
   読んだファイル（中身をすべて読んだもの）と書いたファイルは、その呼び出しの間に、その関数が読み書きしたもの。
 - メモリの値の場所は「memory」。中身（SHA-256、数、項目の名前）で追う。関数の入口の検査（pydantic など）で値が写し直されても、同じ値として追える。
+  中身を読めない値（辞書やオブジェクト、それを含む並び）の場所は「memory@<アドレス>」。同じオブジェクトだけが同じ値になる。
+- 行（rows）は、行ごとの SHA-256 を持つメモリの値（numpy の配列）の、中身の SHA-256 と、行の SHA-256。
+- シードと乱数生成器（呼び出しの seed と generator）は、引数 seed を受けて乱数生成器を返した呼び出しから取り、その生成器（アドレス）を受け取った呼び出しに入れる。
+- 相互作用の照合（interactionChecks）は、Declarations.lean の DeclaredInteraction の関数の呼び出しごと。環境は、environmentArgument の引数の値の SHA-256。
+  入力は、inputsArgument の引数の値（行、または行の並び）の、（項目の名前、数）。
+- 学習の照合（trainingChecks）は、Declarations.lean の DeclaredTraining の関数の呼び出しごと。データは、配列の引数の SHA-256。
+  エポックごとの行は、その呼び出しの中の epochFunction の呼び出しごとの、配列の引数の行の SHA-256。
   ファイルの値の場所は、リポジトリの一番上からのパス。中身の SHA-256 は、artifact の実験の出力（outputs/）か、データの用意の記録から取る。
 - やりとり（exchanges）は、中継の記録。送った関数は、リクエストのプロンプトと同じ中身のファイルを読んだ呼び出しの関数。
 - プロンプトのひな形の照合は、引数 template と placeholder を受ける関数ごと。データの行のどれかの値を、印に入れたものと、書いたプロンプトを比べる。
@@ -27,6 +34,8 @@ from . import behavior, code_location, configuration, github, literature, llm_ju
 
 EMPTY = hashlib.sha256(b"").hexdigest()
 SCALARS = ("NoneType", "bool", "int", "float", "str")
+# 乱数生成器の型の名前（OS の観測が読む型の名前）
+GENERATORS = ("numpy.random._generator.Generator", "numpy.random.mtrand.RandomState", "torch._C.Generator")
 
 def lean_structures() -> dict[str, list[tuple[str, str]]]:
     """ML研究の信頼性条件の、構造体の欄の名前と型（宣言の順）。"""
@@ -126,14 +135,27 @@ def _sha(data: bytes) -> str:
 
 
 def _plain(value: dict | None):
-    """OS の観測が読んだ値を、Python の値に戻す。読めなかったものは None。"""
+    """OS の観測が読んだ値を、Python の値に戻す。バイト列と配列は、中身の SHA-256。読めなかったものは None。"""
     if value is None:
         return None
     if value.get("type") in SCALARS:
         return value.get("value")
     if value.get("type") in ("list", "tuple") and "items" in value:
         return [_plain(item) for item in value["items"]]
+    if "sha256" in value:
+        return {"sha256": value["sha256"]}
     return None
+
+
+def _readable(value: dict | None) -> bool:
+    """中身を読めた値か（並びは、どの要素も）。"""
+    if value is None:
+        return True
+    if value.get("type") in SCALARS:
+        return "value" in value
+    if value.get("type") in ("list", "tuple"):
+        return "items" in value and all(_readable(item) for item in value["items"])
+    return "sha256" in value
 
 
 def _row_like(value: dict) -> bool:
@@ -149,6 +171,8 @@ def observed_value(value: dict | None) -> dict:
     location, kind = MEMORY, (value or {}).get("type")
     if value is None:
         return {"location": location, "checksum": None, "number": None, "fields": []}
+    if not _readable(value):
+        return {"location": f"{location}@{value.get('address')}", "checksum": None, "number": None, "fields": []}
     if kind in SCALARS and "value" in value:
         plain = value["value"]
         text = plain if kind == "str" else json.dumps(plain)
@@ -169,6 +193,23 @@ def _elements(value: dict | None) -> list[dict | None]:
     if value is not None and value.get("type") in ("list", "tuple") and "items" in value and not _row_like(value):
         return value["items"]
     return [value]
+
+
+def _numbers(value: dict | None) -> list[tuple[str, Fraction]]:
+    """値（行、または行の並び）の中の、（項目の名前、数）。読めない値は、例外。"""
+    if value is None or not _readable(value):
+        raise ValueError(f"入力の値が読めない: {value}")
+    if _row_like(value):
+        pairs = [_plain(item) for item in value["items"]]
+        return [(name, Fraction(repr(number))) for name, number in pairs if isinstance(number, (int, float)) and not isinstance(number, bool)]
+    if value.get("type") in ("list", "tuple"):
+        return [pair for item in value["items"] for pair in _numbers(item)]
+    return []
+
+
+def _arrays(arguments: dict) -> list[dict]:
+    """引数（並びは要素に分ける）のうち、行ごとの SHA-256 を持つ値（配列）。"""
+    return [item for value in arguments.values() for item in _elements(value) if item and "rows" in item]
 
 
 def _text_values(value: dict | None) -> list[str]:
@@ -253,7 +294,11 @@ class Builder:
             "experimentRunCount": experiment_runs,
             "runValueChecks": self.run_value_checks(calls, metrics, experiment_runs),
             "agentLog": self.agent_log(prepared),
-            "rows": [], "modelStructures": [], "trainingChecks": [], "interactionChecks": [], "trialScores": [], "saveEpochs": [], "modelStates": [], "selectiveChecks": [],
+            "rows": sorted({value["sha256"]: value["rows"] for original in trace["calls"] or []
+                            for value in _arrays((original.get("arguments") or {}) | {"": original.get("returned")})}.items()),
+            "trainingChecks": self.training_checks(calls, trace["calls"] or []),
+            "interactionChecks": self.interaction_checks(calls, trace["calls"] or []),
+            "modelStructures": [], "trialScores": [], "saveEpochs": [], "modelStates": [], "selectiveChecks": [],
             "paperCheck": EMPTY_PAPER_CHECK, "paperJudgements": [],
             "literatureDownloads": [{"source": entry["source"], "checksum": entry["checksum"]} for entry in self.json("literature.json")]
             if "literature.json" in self.names else [],
@@ -294,7 +339,51 @@ class Builder:
             result.append({"function": name, "settings": settings, "numericSettings": numeric, "arguments": passed, "returned": returned,
                            "raised": bool(call.get("raised")), "reads": [self.file_value(path) for path in reads],
                            "writes": [self.file_value(path) for path in writes], "seed": None, "generator": None})
+        made: dict[int, tuple[int, str]] = {}  # 乱数生成器のアドレス → （作ったときのシード、型の名前）
+        for call, original in zip(result, trace["calls"] or []):
+            arguments = original.get("arguments") or {}
+            given = [item for value in arguments.values() for item in _elements(value)
+                     if item and item.get("type") in GENERATORS and item.get("address") in made]
+            if given:
+                call["seed"], call["generator"] = made[given[0]["address"]]
+            returned, seed = original.get("returned"), arguments.get("seed")
+            if (returned and returned.get("type") in GENERATORS and seed and seed.get("type") == "int"
+                    and isinstance(seed.get("value"), int) and seed["value"] >= 0):
+                made[returned["address"]] = (seed["value"], returned["type"])
         return result
+
+    def interaction_checks(self, calls: list[dict], raw: list[dict]) -> list[dict]:
+        checks = []
+        for declared in declarations.declared_values("DeclaredInteraction",
+                                                     {"function": "function.name", "environment": "environmentArgument", "inputs": "inputsArgument"}):
+            for call, original in zip(calls, raw):
+                if call["function"] != declared["function"]:
+                    continue
+                arguments = original.get("arguments") or {}
+                environment = arguments.get(declared["environment"])
+                if environment is None or not _readable(environment):
+                    raise ValueError(f"{declared['function']} の環境の値（引数 {declared['environment']}）が読めない")
+                checks.append({"function": declared["function"], "environment": observed_value(environment)["checksum"],
+                               "inputs": _numbers(arguments.get(declared["inputs"]))})
+        return checks
+
+    def training_checks(self, calls: list[dict], raw: list[dict]) -> list[dict]:
+        checks = []
+        for declared in declarations.declared_values("DeclaredTraining", {"function": "function.name", "epoch": "epochFunction"}):
+            epochs: dict[int, list[list[str]]] = {}
+            for index, call in enumerate(calls):
+                if call["function"] != declared["epoch"]:
+                    continue
+                # 外側をたどり、いちばん近い学習の関数の呼び出しに付ける
+                outer = raw[index].get("parent")
+                while outer is not None and calls[outer]["function"] != declared["function"]:
+                    outer = raw[outer].get("parent")
+                if outer is not None:
+                    epochs.setdefault(outer, []).append([row for value in _arrays(raw[index].get("arguments") or {}) for row in value["rows"]])
+            checks += [{"function": declared["function"], "data": [value["sha256"] for value in _arrays(raw[index].get("arguments") or {})],
+                        "epochRows": epochs.get(index, [])}
+                       for index, call in enumerate(calls) if call["function"] == declared["function"]]
+        return checks
 
     def folder_operations(self, events: list[dict]) -> list[dict]:
         """フォルダごと（ファイルの上のフォルダ、すべての段）の、読み書きした関数と、ファイルの数。"""

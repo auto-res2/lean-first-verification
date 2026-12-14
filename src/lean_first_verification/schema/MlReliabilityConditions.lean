@@ -64,7 +64,7 @@ structure ObservedCode where
   environmentVariables : List (String × String)
   deriving DecidableEq, Inhabited
 
-/-- 記録した値。location は、ファイルなら手元のパス、メモリの値なら場所。checksum は、中身の SHA-256（ファイル、文字列、bytes、配列。読めなければ none）。
+/-- 記録した値。location は、ファイルなら手元のパス、メモリの値なら memory（中身を読めない値は memory@<アドレス>。同じオブジェクトだけが同じ値になる）。checksum は、中身の SHA-256（ファイル、文字列、bytes、配列。読めなければ none）。
 number は、数の値（数でなければ none）。fields は、表や辞書の値の、項目の名前（ほかは空）。 -/
 structure ObservedValue where
   location : String
@@ -87,7 +87,8 @@ def ObservedValue.isEmpty (d : ObservedValue) : Bool := d.checksum == some empty
 settings は、引数のうち、値が数、文字列、真偽、None のものの、名前と値（JSON の表記）。numericSettings は、そのうち値が数のものの、名前と値。
 arguments は、渡された値のうち、settings に入らないもの（並びは要素に分ける）。returned は、戻り値（並びは要素に分ける。例外で抜けたら空）。
 raised は、例外で抜けたか。reads と writes は、その呼び出しの中で、中身をすべて読んだファイルと、書いたファイル。
-seed と generator は、その呼び出しの中で、乱数生成器に渡されたシード（渡していなければ none）と、使われた乱数生成器の名前（使っていなければ none）。 -/
+seed と generator は、その呼び出しに渡された乱数生成器の、作ったときのシードと、型の名前（渡されていなければ none）。
+乱数生成器は、実験コードの関数が、引数 seed から作って返したもの。 -/
 structure Call where
   function : String
   settings : List (String × String)
@@ -247,13 +248,9 @@ structure Layer where
   size : List ℕ
   deriving DecidableEq, Inhabited
 
-/-- 学習の関数の呼び出しで使われたもの。optimizer と optimizerSettings は、最適化手法の名前と設定値。loss は、損失関数。
-data は、その呼び出しに渡されたデータの鍵（ObservedValue.key）。epochRows は、エポックごとの、入力の行の SHA-256。 -/
+/-- 学習の関数の呼び出しの値。data は、その呼び出しに渡されたデータの鍵（ObservedValue.key）。epochRows は、エポックごとの、入力の行の SHA-256。 -/
 structure TrainingCheck where
   function : String
-  optimizer : String
-  optimizerSettings : List (String × String)
-  loss : String
   data : List String
   epochRows : List (List String)
   deriving DecidableEq, Inhabited
@@ -467,13 +464,10 @@ structure DeclaredInitialize where
   deriving DecidableEq, Inhabited
 
 /-- 学習について宣言する値（関数の側）。epochFunction は、学習の関数の中で、1 エポックごとに呼ぶ実験コードの関数の名前。
-optimizer と optimizerSettings は、最適化手法の名前と設定値。loss は、損失関数。 -/
+最適化手法と損失関数は、仕様 S の構成に書く。 -/
 structure DeclaredTraining where
   function : DeclaredFunction
   epochFunction : String
-  optimizer : String
-  optimizerSettings : List (String × String)
-  loss : String
   seed : Option ℕ
   generator : Option String
   deriving DecidableEq, Inhabited
@@ -1314,7 +1308,7 @@ abbrev InitializesModel (record : Record) (F : DeclaredInitialize) (Z : List (Op
 
 /-! ### 信頼性条件の定義 -/
 namespace Trains
-/-- artifact への記録条件（公理）：実験のプロセスの学習の値（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、使われた最適化手法と損失関数、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：実験のプロセスの学習の値（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される。 -/
 opaque recorded (artifact : Artifact) : Prop
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
 abbrev parsed (record : Record) : Prop :=
@@ -1324,10 +1318,6 @@ abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls 
 /-- コードの条件（Lean）：Lean に渡された関数の名前と引数（設定値）は、宣言と一致する。 -/
 abbrev settingsMatch (record : Record) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) : Prop :=
   ∀ c ∈ record.callsOf F.function.name, ∀ s ∈ θ.settings, s ∈ c.settings
-/-- コードの条件（Lean）：Lean に渡された最適化手法（名前、設定値）と損失関数は、宣言と一致する。 -/
-abbrev optimizerMatches (record : Record) (F : DeclaredTraining) : Prop :=
-  ∃ k ∈ record.trainingChecks, k.function = F.function.name ∧ k.optimizer = F.optimizer
-    ∧ k.optimizerSettings = F.optimizerSettings ∧ k.loss = F.loss
 /-- コードの条件（Lean）：（設定値をその場で生成する探索の場合）Lean に渡された引数（設定値）は、どの試行でも、宣言した範囲に入っている。 -/
 abbrev settingsInRanges (record : Record) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) : Prop :=
   ∀ ranges ∈ θ.ranges.toList, ∀ c ∈ record.callsOf F.function.name, ∀ r ∈ ranges,
@@ -1358,7 +1348,7 @@ abbrev Trains (record : Record) (M : List ObservedValue) (D : List (List Observe
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
-  ∧ Trains.settingsMatch record F θ ∧ Trains.optimizerMatches record F ∧ Trains.settingsInRanges record F θ
+  ∧ Trains.settingsMatch record F θ ∧ Trains.settingsInRanges record F θ
   ∧ Trains.callMaps record M D F M' ∧ Trains.onlyInputData record M D F
   ∧ Trains.epochCountMatches record F θ ∧ Trains.epochRowsMatch record D F
   ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
