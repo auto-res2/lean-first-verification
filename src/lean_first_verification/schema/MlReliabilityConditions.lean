@@ -565,10 +565,12 @@ structure DeclaredExtract where
   outputCount : DeclaredCount
   deriving DecidableEq, Inhabited
 
-/-- 出力の後処理について宣言する値。callCount は、呼び出しの数。 -/
+/-- 出力の後処理について宣言する値。callCount は、呼び出しの数。seed と generator は、シードと乱数生成器の名前（乱数を使わなければ none）。 -/
 structure DeclaredPostprocess where
   function : DeclaredFunction
   callCount : DeclaredCount
+  seed : Option ℕ
+  generator : Option String
   deriving DecidableEq, Inhabited
 
 /-- 環境との相互作用について宣言する値。environmentArgument と inputsArgument は、環境と入力を渡す引数の名前。
@@ -1755,7 +1757,7 @@ abbrev ExtractsOutputs (record : Record) (A : List ObservedValue) (F : DeclaredE
 
 /-! ### 信頼性条件の定義 -/
 namespace Postprocesses
-/-- artifact への記録条件（公理）：実験のプロセスの後処理の値（関数の名前、引数、渡された出力、返した出力）は、OS レベルで観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：実験のプロセスの後処理の値（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される。 -/
 opaque recorded (artifact : Artifact) : Prop
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
 abbrev parsed (record : Record) : Prop := ParsedFromArtifact record.artifact record.calls
@@ -1765,17 +1767,18 @@ abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls
 abbrev callCountMatches (record : Record) (F : DeclaredPostprocess) : Prop := F.callCount.admits (record.callsOf F.function.name).length = true
 /-- コードの条件（Lean）：Lean に渡された関数の名前と引数は、宣言と一致する。 -/
 abbrev functionMatches (record : Record) (F : DeclaredPostprocess) : Prop := F.function.settingsMatch record
-/-- 入力と出力の条件（Lean）：どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が出力 Ŷᵢ、戻り値が出力 Oᵢ のものがある。 -/
-abbrev callMaps (record : Record) (Yhat : List (List ObservedValue)) (F : DeclaredPostprocess) (O : List (List ObservedValue)) : Prop :=
-  Yhat.length = O.length ∧ ∀ p ∈ Yhat.zip O, ∃ c ∈ record.callsOf F.function.name, (∀ y ∈ p.1, y ∈ c.inputs) ∧ c.returned = p.2
-/-- リーク防止の条件（Lean）：Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたものは、どれか 1 つの出力 Ŷᵢ だけである。 -/
-abbrev onlyOutputs (record : Record) (Yhat : List (List ObservedValue)) (F : DeclaredPostprocess) : Prop :=
-  ∀ c ∈ record.callsOf F.function.name, ∃ ys ∈ Yhat, ∀ d ∈ c.inputs, d ∈ ys
+/-- 入力と出力の条件（Lean）：どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が出力 Ŷᵢ とデータ Dᵢ、戻り値が出力 Oᵢ のものがある。 -/
+abbrev callMaps (record : Record) (Yhat D : List (List ObservedValue)) (F : DeclaredPostprocess) (O : List (List ObservedValue)) : Prop :=
+  Yhat.length = D.length ∧ D.length = O.length ∧ ∀ p ∈ (Yhat.zip D).zip O, ∃ c ∈ record.callsOf F.function.name,
+    (∀ y ∈ p.1.1, y ∈ c.inputs) ∧ (∀ d ∈ p.1.2, d ∈ c.inputs) ∧ c.returned = p.2
+/-- リーク防止の条件（Lean）：Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたものは、どれか 1 つの出力 Ŷᵢ とデータ Dᵢ だけである。 -/
+abbrev onlyOutputs (record : Record) (Yhat D : List (List ObservedValue)) (F : DeclaredPostprocess) : Prop :=
+  ∀ c ∈ record.callsOf F.function.name, ∃ p ∈ Yhat.zip D, ∀ d ∈ c.inputs, d ∈ p.1 ∨ d ∈ p.2
 end Postprocesses
 
 /-! ### 定義 -/
-/-- 出力 Ŷ（推論の予測値や、LLM から取り出した出力）を、関数 F で後処理し、出力 O を得る。 -/
-abbrev Postprocesses (record : Record) (Yhat : List (List ObservedValue)) (F : DeclaredPostprocess) (O : List (List ObservedValue)) : Prop :=
+/-- 出力 Ŷ（推論の予測値や、LLM から取り出した出力）を、データ D を使い、関数 F で後処理し、出力 O を得る（データを使わない後処理では、Dᵢ は空）。 -/
+abbrev Postprocesses (record : Record) (Yhat D : List (List ObservedValue)) (F : DeclaredPostprocess) (O : List (List ObservedValue)) : Prop :=
   R0 record ∧ Postprocesses.recorded record.artifact
   ∧ DigestMatches record ∧ Postprocesses.parsed record ∧ Postprocesses.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
@@ -1784,7 +1787,8 @@ abbrev Postprocesses (record : Record) (Yhat : List (List ObservedValue)) (F : D
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
   ∧ Postprocesses.callCountMatches record F ∧ Postprocesses.functionMatches record F
-  ∧ Postprocesses.callMaps record Yhat F O ∧ Postprocesses.onlyOutputs record Yhat F
+  ∧ Postprocesses.callMaps record Yhat D F O ∧ Postprocesses.onlyOutputs record Yhat D F
+  ∧ SeedMatches record F.function.name F.seed ∧ GeneratorMatches record F.function.name F.generator
 
 /-! ## 評価指標の計算 -/
 

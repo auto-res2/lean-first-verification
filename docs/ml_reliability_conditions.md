@@ -745,18 +745,19 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 ### 出力の後処理
 
-**定義**: 出力 Ŷ（推論の予測値や、LLM から取り出した出力）を、関数 F で後処理し、出力 O を得る（Lean: `Postprocesses record Yhat F O`）
+**定義**: 出力 Ŷ（推論の予測値や、LLM から取り出した出力）を、データ D を使い、関数 F で後処理し、出力 O を得る（データを使わない後処理では、Dᵢ は空）（Lean: `Postprocesses record Yhat D F O`）
 
 | 変数 | 役割 | Lean の型 | 中身 |
 |---|---|---|---|
 | Ŷ | 入力 | `List (List ObservedValue)` | 後処理に渡す出力（推論の予測値や、LLM から取り出した出力。Lean の名前は `Yhat`） |
-| F | 宣言 | `DeclaredPostprocess` | 後処理の関数、引数（設定値）、仕様 S、呼び出しの数 |
+| D | 入力 | `List (List ObservedValue)` | 後処理に使うデータ（データを使わない後処理では、空） |
+| F | 宣言 | `DeclaredPostprocess` | 後処理の関数、引数（設定値）、仕様 S、呼び出しの数、シードと乱数生成器の名前（乱数を使わなければ none） |
 | O | 出力 | `List (List ObservedValue)` | 後処理の関数が返した出力 |
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
 | commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
-| artifact への記録条件 | 実験のプロセスの後処理の値（関数の名前、引数、渡された出力、返した出力）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Postprocesses.recorded` |
+| artifact への記録条件 | 実験のプロセスの後処理の値（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Postprocesses.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `Postprocesses.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `Postprocesses.converted` |
@@ -771,8 +772,10 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された後処理の呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `Postprocesses.callCountMatches` |
 | 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `Postprocesses.functionMatches` |
-| 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が出力 Ŷᵢ、戻り値が出力 Oᵢ のものがある | Lean | `Postprocesses.callMaps` |
-| リーク防止の条件 | Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたものは、どれか 1 つの出力 Ŷᵢ だけである | Lean | `Postprocesses.onlyOutputs` |
+| 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が出力 Ŷᵢ とデータ Dᵢ、戻り値が出力 Oᵢ のものがある | Lean | `Postprocesses.callMaps` |
+| リーク防止の条件 | Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたものは、どれか 1 つの出力 Ŷᵢ とデータ Dᵢ だけである | Lean | `Postprocesses.onlyOutputs` |
+| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
+| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
 
 ## 評価
 
