@@ -109,8 +109,11 @@ def lean_string(text: str) -> str:
 LIST_CHUNK = 64
 
 
-def lean_literal(type_: str, value) -> str:
-    """Python の値を、型 type_ の Lean の式にする。"""
+def lean_literal(type_: str, value, parts: list[str] | None = None) -> str:
+    """Python の値を、型 type_ の Lean の式にする。
+
+    parts を渡すと、長い並びの区切りを、それぞれ別の定義（def part<番号>）にして parts に足し、式はその名前をつなぐ。
+    1 つの定義が大きいと、Lean のコンパイルが深く再帰して止まるので、記録の全体（Values.lean）はこの形で書く。"""
     type_ = _unwrap(type_.strip())
     if type_ == "String":
         return lean_string(value)
@@ -122,18 +125,26 @@ def lean_literal(type_: str, value) -> str:
         fraction = Fraction(value)
         return f"({fraction.numerator} / {fraction.denominator} : ℚ)"
     # Lean の × は List や Option より弱く結びつく（List A × B は (List A) × B）ので、先に分ける
-    if " × " in type_ and len(parts := _split(type_, " × ")) > 1:
-        return "(" + ", ".join(lean_literal(part, item) for part, item in zip(parts, value)) + ")"
+    if " × " in type_ and len(product := _split(type_, " × ")) > 1:
+        return "(" + ", ".join(lean_literal(part_type, item, parts) for part_type, item in zip(product, value)) + ")"
     if type_.startswith("Option "):
-        return "none" if value is None else f"(some {lean_literal(type_[len('Option '):], value)})"
+        return "none" if value is None else f"(some {lean_literal(type_[len('Option '):], value, parts)})"
     if type_.startswith("List "):
         inner = type_[len("List "):]
-        items = [lean_literal(inner, item) for item in value]
+        items = [lean_literal(inner, item, parts) for item in value]
         # 長い並びの字面は、Lean の展開が深くなるので、短い並びをつなぐ
         chunks = ["[" + ", ".join(items[start:start + LIST_CHUNK]) + "]" for start in range(0, len(items), LIST_CHUNK)] or ["[]"]
-        return chunks[0] if len(chunks) == 1 else "(" + " ++ ".join(chunks) + ")"
+        if len(chunks) == 1:
+            return chunks[0]
+        if parts is not None:
+            names = []
+            for chunk in chunks:
+                names.append(f"part{len(parts)}")
+                parts.append(f"def {names[-1]} : List ({inner}) := {chunk}")
+            chunks = names
+        return "(" + " ++ ".join(chunks) + ")"
     fields = STRUCTURES[type_]
-    return "{ " + ", ".join(f"{name} := {lean_literal(field_type, value[name])}" for name, field_type in fields) + " }"
+    return "{ " + ", ".join(f"{name} := {lean_literal(field_type, value[name], parts)}" for name, field_type in fields) + " }"
 
 
 def _sha(data: bytes) -> str:
@@ -664,10 +675,12 @@ def _without_private(value):
 
 
 def values_lean(record: dict) -> str:
-    """Values.lean の中身。記録は、Values.record。"""
+    """Values.lean の中身。記録は、Values.record。長い並びの区切りは、その前に、別の定義（Values.part<番号>）として書く。"""
+    parts: list[str] = []
+    literal = lean_literal("Record", _without_private(record), parts)
     return "\n".join(["import Declarations", "/-! 検証器から Lean に渡す記録。lean_first_verification verify が生成する。手で編集しない。 -/",
                       "open MlReliabilityConditions", "set_option maxRecDepth 100000", "set_option maxHeartbeats 0", "namespace Values", "",
-                      f"def record : Record := {lean_literal('Record', _without_private(record))}", "", "end Values", ""])
+                      *parts, "", f"def record : Record := {literal}", "", "end Values", ""])
 
 
 def write(record: dict, errors: dict[str, str]) -> None:

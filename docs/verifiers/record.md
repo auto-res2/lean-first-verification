@@ -1,6 +1,7 @@
 # 記録の組み立てと判定（verify）
 
 役目: 実験の run の artifact と各検証器の結果から、Lean の記録（ML研究の信頼性条件の `Record`）を組み、`formal/lean/Values.lean` に書く。
+長い並び（64 個を超えるもの）は、64 個ずつに分け、それぞれを `Values.part<番号>` の定義にして、`Values.record` はその名前を `++` でつなぐ（1 つの定義が大きいと、Lean のコンパイルが深く再帰して止まるため）。
 そのうえで、`#judge <根の T> Values.record`（`schema/Judge.lean`）で、ターゲット主張の木を判定し、`formal/judgement.json` に書く。
 
 元のコード: `verifiers/record.py`、`__main__.py` の `verify`、`schema/Judge.lean`。

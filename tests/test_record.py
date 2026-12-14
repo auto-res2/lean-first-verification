@@ -24,6 +24,13 @@ def test_lean_literal_splits_long_lists():
     assert written.startswith("([0, ") and written.endswith(f"] ++ [{record.LIST_CHUNK}])")
 
 
+def test_lean_literal_moves_chunks_of_long_lists_to_parts():
+    parts = []
+    written = record.lean_literal("List (List ℕ)", [list(range(record.LIST_CHUNK + 1))], parts)
+    assert written == "[(part0 ++ part1)]"
+    assert parts == [f"def part0 : List (ℕ) := [{', '.join(map(str, range(record.LIST_CHUNK)))}]", f"def part1 : List (ℕ) := [{record.LIST_CHUNK}]"]
+
+
 def test_lean_string_escapes():
     assert record.lean_string('a"b\\c\nd\x01') == '"a\\"b\\\\c\\nd\\x01"'
 
