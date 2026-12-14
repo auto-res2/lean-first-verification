@@ -242,7 +242,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 |---|---|---|---|
 | E | 入力 | `List ObservedValue` | 環境 |
 | X | 入力 | `List (List ObservedValue)` | 環境に渡す入力 |
-| F | 宣言 | `DeclaredInteraction` | 相互作用の関数、引数、仕様 S、環境ごとの呼び出しの上限、入力の項目の名前と範囲（下限、上限）、観測の項目、シードと乱数生成器の名前（乱数を使わなければ none） |
+| F | 宣言 | `DeclaredInteraction` | 相互作用の関数、引数、仕様 S、環境と入力を渡す引数の名前、環境ごとの呼び出しの上限、入力の項目の名前と範囲（下限、上限）、観測の項目、シードと乱数生成器の名前（乱数を使わなければ none） |
 | Y | 出力 | `List (List ObservedValue)` | 相互作用の関数が返した観測 |
 
 | 条件名 | 検証するもの | 検証器 | Lean |
@@ -436,7 +436,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 |---|---|---|---|
 | M | 入力 | `List ObservedValue` | 学習の前のモデル |
 | D | 入力 | `List (List ObservedValue)` | 学習のデータ |
-| F | 宣言 | `DeclaredTraining` | 学習の関数、仕様 S、最適化手法（名前、設定値）、損失関数、シードと乱数生成器の名前（乱数を使わなければ none） |
+| F | 宣言 | `DeclaredTraining` | 学習の関数、仕様 S、1 エポックごとに呼ぶ関数、最適化手法（名前、設定値）、損失関数、シードと乱数生成器の名前（乱数を使わなければ none） |
 | θ | 宣言 | `DeclaredTrainingSettings` | 引数（設定値）、エポック数、設定値をその場で生成する探索の範囲（探索でなければ none） |
 | M′ | 出力 | `List ObservedValue` | 学習の関数が返したモデル（Lean の名前は `M'`） |
 

@@ -73,6 +73,10 @@ structure ObservedValue where
   fields : List String
   deriving DecidableEq, Inhabited
 
+/-- 値を引く鍵。ファイルは場所、メモリの値は中身の SHA-256。 -/
+def ObservedValue.key (v : ObservedValue) : String :=
+  if v.location = "memory" then v.checksum.getD "" else v.location
+
 /-- 長さ 0 のバイト列の SHA-256。中身が空の値は、checksum がこれである。 -/
 def emptyChecksum : String := "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
@@ -244,7 +248,7 @@ structure Layer where
   deriving DecidableEq, Inhabited
 
 /-- 学習の関数の呼び出しで使われたもの。optimizer と optimizerSettings は、最適化手法の名前と設定値。loss は、損失関数。
-data は、その呼び出しに渡されたデータの場所。epochRows は、エポックごとの、入力の行の SHA-256。 -/
+data は、その呼び出しに渡されたデータの鍵（ObservedValue.key）。epochRows は、エポックごとの、入力の行の SHA-256。 -/
 structure TrainingCheck where
   function : String
   optimizer : String
@@ -254,7 +258,7 @@ structure TrainingCheck where
   epochRows : List (List String)
   deriving DecidableEq, Inhabited
 
-/-- 環境との相互作用の関数の、呼び出しごとの値。environment は、渡された環境の場所。inputs は、入力の項目の名前と値。 -/
+/-- 環境との相互作用の関数の、呼び出しごとの値。environment は、渡された環境の値の SHA-256。inputs は、入力の項目の名前と値。 -/
 structure InteractionCheck where
   function : String
   environment : String
@@ -462,9 +466,11 @@ structure DeclaredInitialize where
   generator : Option String
   deriving DecidableEq, Inhabited
 
-/-- 学習について宣言する値（関数の側）。optimizer と optimizerSettings は、最適化手法の名前と設定値。loss は、損失関数。 -/
+/-- 学習について宣言する値（関数の側）。epochFunction は、学習の関数の中で、1 エポックごとに呼ぶ実験コードの関数の名前。
+optimizer と optimizerSettings は、最適化手法の名前と設定値。loss は、損失関数。 -/
 structure DeclaredTraining where
   function : DeclaredFunction
+  epochFunction : String
   optimizer : String
   optimizerSettings : List (String × String)
   loss : String
@@ -571,10 +577,13 @@ structure DeclaredPostprocess where
   callCount : DeclaredCount
   deriving DecidableEq, Inhabited
 
-/-- 環境との相互作用について宣言する値。callLimit は、環境ごとの呼び出しの上限。inputRanges は、入力の項目の名前と範囲（下限、上限）。
+/-- 環境との相互作用について宣言する値。environmentArgument と inputsArgument は、環境と入力を渡す引数の名前。
+callLimit は、環境ごとの呼び出しの上限。inputRanges は、入力の項目の名前と範囲（下限、上限）。
 observedFields は、観測の項目。seed と generator は、シードと乱数生成器の名前（乱数を使わなければ none）。 -/
 structure DeclaredInteraction where
   function : DeclaredFunction
+  environmentArgument : String
+  inputsArgument : String
   callLimit : ℕ
   inputRanges : List (String × ℚ × ℚ)
   observedFields : List String
@@ -696,7 +705,7 @@ structure Exchange where
 
 /-- 検証器から Lean に渡された値のすべて（Values.lean に書く）。declaredCommit だけは、宣言の値。
 runValueChecks は、関数ごとの、本番の run の評価指標の値が、失敗したものも含めて、そのまま渡された run の数（GitHub と、agent のログの照合）。
-rows は、値の場所ごとの、行の SHA-256（行に分けられる値だけ）。modelStructures は、モデルの場所ごとの構造。
+rows は、値の鍵（ObservedValue.key）ごとの、行の SHA-256（行に分けられる値だけ）。modelStructures は、モデルの場所ごとの構造。
 trialScores は、試行の場所ごとの、選択の基準の指標の値。saveEpochs は、保存の関数の呼び出しごとの、その時点のエポック数。
 remoteRun は、別の計算機で動かした実行の値（動かしていなければ none）。 -/
 structure Record where
@@ -761,7 +770,7 @@ abbrev FolderUse.admits (u : FolderUse) (ops : List (String × ℕ)) : Prop :=
 
 /-- 値の集まり ds の、行の SHA-256。 -/
 abbrev Record.rowsOf (record : Record) (ds : List ObservedValue) : List String :=
-  ds.flatMap (fun d => (List.lookup d.location record.rows).getD [])
+  ds.flatMap (fun d => (List.lookup d.key record.rows).getD [])
 
 /-- 関数 f の呼び出しで、入力に xs の i 番目があり、出力に ys の i 番目があるものが、どの i にもある。 -/
 abbrev CallsMap (record : Record) (f : String) (input output : Call → List ObservedValue) (xs ys : List ObservedValue) : Prop :=
@@ -1105,7 +1114,7 @@ abbrev observedFieldsOnly (F : DeclaredInteraction) (Y : List (List ObservedValu
   ∀ ys ∈ Y, ∀ y ∈ ys, ∀ f ∈ y.fields, f ∈ F.observedFields
 /-- コードの条件（Lean）：Lean に渡された呼び出しの数は、どの環境でも、宣言した上限以下である。 -/
 abbrev callsWithinLimit (record : Record) (E : List ObservedValue) (F : DeclaredInteraction) : Prop :=
-  ∀ e ∈ E, (record.interactionChecks.filter (fun k => k.function == F.function.name && k.environment == e.location)).length ≤ F.callLimit
+  ∀ e ∈ E, (record.interactionChecks.filter (fun k => k.function == F.function.name && e.checksum == some k.environment)).length ≤ F.callLimit
 end InteractsWithEnvironment
 
 /-! ### 定義 -/
@@ -1336,7 +1345,7 @@ abbrev epochCountMatches (record : Record) (F : DeclaredTraining) (θ : Declared
 /-- チェリーピックの条件（Lean）：どの呼び出しのどのエポックでも、Lean に渡された学習の入力の行は、その呼び出しのデータ Dᵢ の行と一致する。 -/
 abbrev epochRowsMatch (record : Record) (D : List (List ObservedValue)) (F : DeclaredTraining) : Prop :=
   ∀ k ∈ record.trainingChecks, k.function = F.function.name →
-    ∃ ds ∈ D, k.data = ds.map (·.location) ∧ ∀ e ∈ k.epochRows, e.Perm (record.rowsOf ds)
+    ∃ ds ∈ D, k.data = ds.map (·.key) ∧ ∀ e ∈ k.epochRows, e.Perm (record.rowsOf ds)
 end Trains
 
 /-! ### 定義 -/
