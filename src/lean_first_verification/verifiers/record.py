@@ -17,10 +17,14 @@
   エポックごとの行は、その呼び出しの中の epochFunction の呼び出しごとの、配列の引数の行の SHA-256。
   ファイルの値の場所は、リポジトリの一番上からのパス。中身の SHA-256 は、artifact の実験の出力（outputs/）か、データの用意の記録から取る。
 - やりとり（exchanges）は、中継の記録。送った関数は、リクエストのプロンプトと同じ中身のファイルを読んだ呼び出しの関数。
+  推論サーバーの kind が vllm なら、サンプリングの設定値、シード、テンプレートを当てた後のプロンプトは、サーバーのログの、応答と同じ id の行から取る。
+  切り詰めは、プロンプトと出力のトークンの数の和が、コンテキスト長に達したか。
+- 別の計算機での実行（remoteRun）は、runner が書いた remote_run.json。宣言した commit の中身（tree）は、ここで計算する。
 - プロンプトのひな形の照合は、引数 template と placeholder を受ける関数ごと。データの行のどれかの値を、印に入れたものと、書いたプロンプトを比べる。
 - 取り出しの照合は、ファイルを書く関数ごと。書いたファイルのどの行も、その呼び出しに渡されたもの（読んだファイル、文字列の値）の中にあるか。
 値が取れなかった欄は、その欄の行が成り立たない値にし、理由を formal/values_errors.json に残す。
 """
+import ast
 import hashlib
 import json
 import re
@@ -262,7 +266,7 @@ class Builder:
         usage = self.json("usage.json")
         server = self.json("inference_server.json") if "inference_server.json" in self.names else None
         calls = self.calls(trace)
-        exchanges = self.exchanges(calls, prepared)
+        exchanges = self.exchanges(calls, prepared, server)
         metrics = json.loads(self.read(github.OUTPUT_PATH), parse_float=Fraction)
         experiment_runs = self.attempt("experimentRunCount", lambda: github.experiment_run_count(repository, mode, ""), 0)
         record = {
@@ -277,7 +281,7 @@ class Builder:
             "parallelism": usage["configured"],
             "sampledUsage": usage["sampled"],
             "maxMemoryMebibytes": usage["final"]["maxMemoryMebibytes"],
-            "remoteRun": None,
+            "remoteRun": self.remote_run(),
             "code": self.json("code.json"),
             "datasetDownloads": [{key: entry[key] for key, _ in STRUCTURES["ObservedDatasetFile"]} for entry in prepared],
             "modelDownloads": [{"location": server["model"]["location"], "checksum": server["model"]["checksum"]}] if server else [],
@@ -434,9 +438,24 @@ class Builder:
                                       {"verdict": "inconclusive", "reason": "判定が取れなかった"}),
         }
 
-    def exchanges(self, calls: list[dict], prepared: list[dict]) -> list[dict]:
+    def remote_run(self) -> dict | None:
+        if "remote_run.json" not in self.names:
+            return None
+        remote = self.json("remote_run.json")
+        tree = self.attempt("remoteRun.declaredCodeChecksum", lambda: subprocess.run(
+            ["git", "rev-parse", f"{declarations.declared_commit()}^{{tree}}"], check=True, capture_output=True, text=True).stdout.strip(), "")
+        return {key: tree if key == "declaredCodeChecksum" else remote[key] for key, _ in STRUCTURES["RemoteRun"]}
+
+    def server_log(self) -> str:
+        return self.read("inference_server.log").decode(errors="replace") if "inference_server.log" in self.names else ""
+
+    def exchanges(self, calls: list[dict], prepared: list[dict], server: dict | None) -> list[dict]:
         if "llm_exchanges.jsonl" not in self.names:
             return []
+        config = _server_config() if server else {}
+        vllm = config.get("kind") == "vllm"
+        served = _vllm_requests(self.server_log()) if vllm else {}
+        context_length = _context_length(server, config) if vllm else 0
         answer_lines = {line for entry in prepared for line in entry.get("testLineSha256s", [])}
         senders = {value["checksum"]: call["function"] for call in calls for value in call["reads"] if value["checksum"]}
         result = []
@@ -450,19 +469,27 @@ class Builder:
             response = exchange["response"] if isinstance(exchange["response"], dict) else {}
             succeeded = exchange["status"] == 200
             settings = response.get("__verbose", {}).get("generation_settings", {}) if succeeded else {}
+            sampling = [json.dumps(settings[field], ensure_ascii=False) for field in SAMPLING_FIELDS if field in settings]
+            seed, verbose_prompt = settings.get("seed"), response.get("__verbose", {}).get("prompt") if succeeded else None
+            truncated = bool(response.get("__verbose", {}).get("truncated", False))
+            if vllm:
+                request_log = served.get(response.get("id"), {}) if succeeded else {}
+                sampling, seed, verbose_prompt = request_log.get("sampling", []), request_log.get("seed"), request_log.get("prompt")
+                usage = response.get("usage") or {}
+                truncated = (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0) >= context_length
             content = github._content(response) if succeeded else ""
             result.append({
                 "function": senders.get(_sha(prompt.encode()), "(不明)"), "upstream": exchange.get("url", ""),
                 "settings": sorted((key, json.dumps(value, ensure_ascii=False)) for key, value in request.items() if key != "messages"),
                 "prompt": _sha(prompt.encode()), "status": exchange["status"], "response": _sha(content.encode()) if succeeded else EMPTY,
                 "model": response.get("model", ""),
-                "sampling": [json.dumps(settings[field], ensure_ascii=False) for field in SAMPLING_FIELDS if field in settings],
-                "seed": settings.get("seed") if isinstance(settings.get("seed"), int) and settings.get("seed") >= 0 else None,
+                "sampling": sampling,
+                "seed": seed if isinstance(seed, int) and not isinstance(seed, bool) and seed >= 0 else None,
                 "serverVersion": response.get("system_fingerprint"),
-                "truncated": bool(response.get("__verbose", {}).get("truncated", False)),
+                "truncated": truncated,
                 "cachedTokenCount": int(((response.get("usage") or {}).get("prompt_tokens_details") or {}).get("cached_tokens", 0) or 0),
                 "answerLineCount": sum(_sha(text.strip().encode()) in answer_lines for text in prompt.splitlines()),
-                "_promptText": prompt, "_verbosePrompt": response.get("__verbose", {}).get("prompt") if succeeded else None,
+                "_promptText": prompt, "_verbosePrompt": verbose_prompt,
                 "_messages": messages})
         return result
 
@@ -472,21 +499,23 @@ class Builder:
                     "sampledUsage": ZERO_USAGE, "maxMemoryMebibytes": 0, "contextLength": 0, "concurrentRequestCount": 0, "loadedModelChecksum": "",
                     "processedRequestCount": 0, "chatTemplateCheck": {"templateChecksum": "", "thinking": False, "responseCount": 0,
                                                                       "mismatchedPromptCount": 0}}
+        config = _server_config()
         props = server["queries"].get("props", {})
         if "archive" in server:
             archive = server["archive"]
         else:  # 取得元の git のタグから組んだ推論サーバーは、取得元とタグを場所、commit をチェックサムとする
             source = server["source"]
             archive = {"location": f"{source['repository']}@{source['tag']}", "checksum": source["commit"]}
-        pattern = json.loads(Path("formal/execution.json").read_text(encoding="utf-8"))["inference_server"]["log_pattern"]
-        log = self.read("inference_server.log").decode(errors="replace") if "inference_server.log" in self.names else ""
-        template = props.get("chat_template", "")
-        compiled = jinja2.sandbox.ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True).from_string(template)
+        # 処理したリクエストの数は、processed_pattern（無ければ log_pattern）に合う行の数
+        pattern = config.get("processed_pattern", config["log_pattern"])
+        log = self.server_log()
+        template = server.get("chatTemplate", props.get("chat_template", ""))
+        compiled = _chat_template_environment().from_string(template)
         succeeded = [exchange for exchange in exchanges if exchange["status"] == 200]
         mismatched = 0
         for exchange in succeeded:
             try:
-                rendered = compiled.render(messages=exchange["_messages"], add_generation_prompt=True)
+                rendered = compiled.render(messages=exchange["_messages"], add_generation_prompt=True, **config.get("template_variables", {}))
             except jinja2.TemplateError:
                 rendered = None
             mismatched += rendered != exchange["_verbosePrompt"]
@@ -494,7 +523,7 @@ class Builder:
         return {"address": server.get("address", ""), "archive": archive, "command": server["command"],
                 "parallelism": server["usage"]["configured"], "sampledUsage": {key: sampled[key] for key, _ in STRUCTURES["SampledUsage"]},
                 "maxMemoryMebibytes": server["usage"]["final"]["maxMemoryMebibytes"],
-                "contextLength": props.get("default_generation_settings", {}).get("n_ctx", 0), "concurrentRequestCount": props.get("total_slots", 0),
+                "contextLength": _context_length(server, config), "concurrentRequestCount": _concurrency(server, config, log),
                 "loadedModelChecksum": server["loadedModel"]["checksum"],
                 "processedRequestCount": sum(bool(re.search(pattern, line)) for line in log.splitlines()),
                 "chatTemplateCheck": {"templateChecksum": _sha(template.encode()), "thinking": True, "responseCount": len(succeeded),
@@ -551,6 +580,53 @@ class Builder:
 
 MEMORY = "memory"
 SAMPLING_FIELDS = ("temperature", "top_k", "top_p", "min_p", "repeat_penalty", "samplers")
+# vLLM がログの SamplingParams に書く、サンプリングの設定値（この順に並べる）
+VLLM_SAMPLING_FIELDS = ("temperature", "top_k", "top_p", "min_p", "repetition_penalty", "presence_penalty", "frequency_penalty")
+
+
+def _server_config() -> dict:
+    return json.loads(Path("formal/execution.json").read_text(encoding="utf-8")).get("inference_server") or {}
+
+
+def _context_length(server: dict, config: dict) -> int:
+    """推論サーバーのコンテキスト長。llama.cpp は問い合わせ props の n_ctx、vLLM は問い合わせ models の max_model_len。"""
+    if config.get("kind") == "vllm":
+        return server["queries"]["models"]["data"][0]["max_model_len"]
+    return server["queries"].get("props", {}).get("default_generation_settings", {}).get("n_ctx", 0)
+
+
+def _concurrency(server: dict, config: dict, log: str) -> int:
+    """リクエストの同時処理数。llama.cpp は問い合わせ props の total_slots。vLLM は問い合わせで答えないので、起動のログの max_num_seqs（既定のままなら 0）。"""
+    if config.get("kind") == "vllm":
+        match = re.search(r"non-default args: .*'max_num_seqs': (\d+)", log)
+        return int(match.group(1)) if match else 0
+    return server["queries"].get("props", {}).get("total_slots", 0)
+
+
+def _vllm_requests(log: str) -> dict[str, dict]:
+    """vLLM のログ（--enable-log-requests と --log-level DEBUG）の、リクエストの id ごとの、サンプリングの設定値、シード、テンプレートを当てた後のプロンプト。"""
+    requests: dict[str, dict] = {}
+    for line in log.splitlines():
+        if match := re.search(r"Received request ([^\s:]+): params: SamplingParams\((.*)\), lora_request", line):
+            values = {name: ast.literal_eval(value) for name, value in re.findall(r"(?<![\w.])(\w+)=([-+\w.]+)(?=, |$)", match.group(2))}
+            requests.setdefault(match.group(1), {}).update(
+                sampling=[json.dumps(values[field]) for field in VLLM_SAMPLING_FIELDS if field in values], seed=values.get("seed"))
+        elif match := re.search(r"Request (\S+) details: prompt: (.*), prompt_token_ids: ", line):
+            requests.setdefault(match.group(1), {})["prompt"] = ast.literal_eval(match.group(2))
+    return requests
+
+
+def _chat_template_environment() -> jinja2.sandbox.ImmutableSandboxedEnvironment:
+    """chat template を当てる環境。transformers の apply_chat_template と同じ設定（tojson の引数、raise_exception、loopcontrols）。"""
+    environment = jinja2.sandbox.ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True, extensions=["jinja2.ext.loopcontrols"])
+    environment.filters["tojson"] = lambda value, ensure_ascii=False, indent=None, separators=None, sort_keys=False: json.dumps(
+        value, ensure_ascii=ensure_ascii, indent=indent, separators=separators, sort_keys=sort_keys)
+
+    def raise_exception(message):
+        raise jinja2.TemplateError(message)
+
+    environment.globals["raise_exception"] = raise_exception
+    return environment
 ZERO_PARALLELISM = {"threadCount": 0, "processCount": 0, "gpuCount": 0}
 ZERO_USAGE = {"peakMemoryMebibytes": 0, "peakThreadCount": 0, "peakProcessCount": 0, "peakGpuProcessCount": 0}
 EMPTY_PAPER_CHECK = {"source": "", "buildCommit": "", "sourceMatchesBuildCommit": False, "judgedCommit": "", "sentences": [], "unpointedSentences": [],

@@ -12,8 +12,9 @@
 | `calls` | OS の観測の、実験コードの関数の呼び出し。関数の名前は「ファイルの名前.関数の名前」。数、文字列、真偽、None の引数は `settings`（JSON の表記）、ほかは `arguments`（並びは要素に分ける）。`reads` と `writes` は、その呼び出しの間に、その関数が読み書きしたファイル（読み込みは、中身をすべて読んだもの） |
 | メモリの値 | 場所は `memory`。中身（SHA-256、数、項目の名前）で追う。関数の入口の検査（pydantic）で写し直されても、同じ値になる。（列の名前、値）の組の並びは、項目の名前と、値の並びの SHA-256 を持つ |
 | ファイルの値 | 場所は、リポジトリの一番上からのパス。中身の SHA-256 は、artifact の実験の出力か、データの用意の記録から取る |
-| `exchanges` | 中継の記録。送った関数は、プロンプトと同じ中身のファイルを読んだ呼び出しの関数。サンプリングの設定値、シード、版、打ち切り、キャッシュのトークンの数は、推論サーバーの応答から取る |
-| `server.chatTemplateCheck` | 推論サーバーの `/props` の chat template を、リクエストの messages に当て、応答にあるモデルの入力のプロンプトと比べる |
+| `exchanges` | 中継の記録。送った関数は、プロンプトと同じ中身のファイルを読んだ呼び出しの関数。版とキャッシュのトークンの数は、推論サーバーの応答から取る。サンプリングの設定値、シード、打ち切りは、llama.cpp なら応答から、vLLM（`kind: "vllm"`）なら、応答と同じ id のログの行と、トークンの数から取る（[../observation/inference_server.md](../observation/inference_server.md)） |
+| `server.chatTemplateCheck` | 推論サーバーの chat template（llama.cpp は `/props`、vLLM は記録した `chat_template_file`）を、リクエストの messages に当て、モデルの入力のプロンプト（llama.cpp は応答、vLLM はログ）と比べる |
+| `remoteRun` | 別の計算機で動かした run で、runner が書いた `remote_run.json`。`declaredCodeChecksum` は、宣言した commit の tree（`git rev-parse <commit>^{tree}`）を、ここで計算する。無ければ `none` |
 | `codeChecks` | 仕様 S ごとに、仕様 S の検査、コードの場所、型、値の範囲、構成、振る舞い、LLM as a judge。構成の違反は、逆向きのもの（`outsideConfiguration`）とほか（`missingFromCode`）に、振る舞いの違反は、副作用（`undeclaredSideEffects`）とほか（`hiddenFailures`）に分ける |
 | `literatureEntries`、`literatureJudgements` | 宣言した記載（`DeclaredEntry`）ごとに、場所（`<識別子と版>/<原稿の中のパス>#L<始め>-L<終わり>`）の行を、実験の実行が取得した原稿から読む。LLM as a judge が、読んだ文が宣言した意味を支えるかを判定する |
 | `agentLog` | Agent のログのブランチの照合（[agent_log.md](agent_log.md)）と、検索の MCP ツールの結果にある文献、検索を通さない文献の取得の数 |
@@ -25,6 +26,10 @@
 `#judge` は、T（モジュール TargetClaims の定義）と commit の条件（R0）を展開して「かつ」の項に分ける。C（TargetClaims の定義で、名前が C と数字のもの）は、引数を渡した辞書の定義を開き、その「かつ」の項を子にする。
 残りの項（R と、標準ライブラリの記号で始まる式）を決定手続きで計算する。
 中身の無い記号に行き着く R は公理、決定手続きの無い R は決まらない、とする。節は、偽の子があれば偽、決まらない子があれば決まらない、ほかは真。
+
+偽の R には、反例（`counterexamples`）を付ける。本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素が、Values.lean の L の何番目か（1 から数える）。
+入れ子なら、内側の番号も続ける（例: `record.series の 3 番目、その中の 5 番目`）。1 段ごとに 20 個まで出し、残りは数だけ書く。
+「かつ」の R は、偽の項の反例。ほかの形（存在、含意の前提で止まるもの、等式）は、反例を出さない。反例が取れなくても、判定は変えない。
 
 ## 見つけられないもの
 

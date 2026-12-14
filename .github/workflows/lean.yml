@@ -34,3 +34,17 @@ jobs:
       - name: 宣言と主張をビルドする
         run: lake build Declarations TargetClaims Judge
         working-directory: examples/scigym_v4/formal/lean
+
+      # 偽の R の反例（何番目の要素か）が出るかを、小さな記録で確かめる
+      - name: 判定の反例を確かめる
+        run: |
+          cp "$GITHUB_WORKSPACE/tests/lean/JudgeCheck.lean" .
+          lake env lean JudgeCheck.lean | tee judge_check.txt
+          python3 -c '
+          import json
+          nodes = {node["name"]: node for node in map(json.loads, filter(lambda line: line.startswith("{"), open("judge_check.txt")))}
+          assert nodes["RunsInferenceServer.noTruncation"]["counterexamples"] == ["checkRecord.exchanges の 2 番目"], nodes
+          assert [text for text in nodes["CallsWithinSeriesLimit"]["counterexamples"] if text.endswith("checkRecord.series の 2 番目")], nodes
+          assert nodes["RunsInferenceServer.noCachedTokens"]["verdict"] == "true" and nodes["RunsInferenceServer.noCachedTokens"]["counterexamples"] == [], nodes
+          '
+        working-directory: examples/scigym_v4/formal/lean

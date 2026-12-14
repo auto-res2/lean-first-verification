@@ -83,6 +83,38 @@ def test_the_server_is_prepared_started_measured_and_recorded(tmp_path, monkeypa
     assert started.poll() is not None
 
 
+
+def test_a_local_image_and_model_folder_are_checksummed_in_place(tmp_path, monkeypatch):
+    # 計算機の上の大きな配布物（コンテナのイメージ）とモデルのフォルダは、写さない。フォルダのチェックサムは、相対パスとチェックサムの行の並びから
+    monkeypatch.chdir(tmp_path)
+    run.RUN_OUTPUT.mkdir()
+    Path("shared/model/sub").mkdir(parents=True)
+    Path("shared/blobs").mkdir()
+    Path("shared/image.sif").write_bytes(b"image")
+    Path("shared/blobs/weights").write_bytes(b"weights")
+    Path("shared/model/weights.safetensors").symlink_to(Path("../blobs/weights"))
+    Path("shared/model/sub/config.json").write_text("{}")
+    Path("shared/model/chat_template.jinja").write_text("{{ messages }}")
+    Path("fake_server.py").write_text(FAKE_SERVER)
+    port = free_port()
+    model = str(tmp_path / "shared/model")
+    server = {"archive": {"location": "shared/image.sif"}, "model": {"location": model}, "chat_template_file": f"{model}/chat_template.jinja",
+              "command": [sys.executable, "fake_server.py", str(port), model],
+              "parallelism": {"threadCount": 1, "processCount": 1, "gpuCount": 0},
+              "ready_url": f"http://127.0.0.1:{port}/health", "queries": {"models": f"http://127.0.0.1:{port}/v1/models"},
+              "loaded_model_keys": ["models", "model_path"], "log_pattern": "n_slots"}
+    started, record = run._start_inference_server(server)
+    started.kill()
+    started.wait()
+    sha = lambda data: hashlib.sha256(data).hexdigest()  # noqa: E731
+    folder = sha(f"chat_template.jinja {sha(b'{{ messages }}')}\nsub/config.json {sha(b'{}')}\nweights.safetensors {sha(b'weights')}\n".encode())
+    assert record["archive"] == {"location": "shared/image.sif", "checksum": sha(b"image")}
+    assert record["model"] == {"location": model, "path": model, "checksum": folder}
+    assert record["loadedModel"] == {"path": model, "checksum": folder}
+    assert record["chatTemplate"] == "{{ messages }}"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["fake_server.py", "inference_server.full.log", "run-output", "shared"]
+
+
 def tagged_repository(tmp_path) -> tuple[str, str]:
     """作り物のサーバーを置いて、tag v1 を付けたリポジトリ。その場所（URL）と commit。"""
     upstream = tmp_path / "upstream"

@@ -7,7 +7,8 @@ import MlReliabilityConditions
 - commit の条件（R0）も、展開して「かつ」の項に分ける。R0 は R で、子を持つ。
 - それ以外の項は、信頼性条件の行（R）か、論理・数学の式（math。Lean の標準ライブラリの記号で始まる項。名前は式そのもの）。
   R と式は、決定手続き（Decidable）で真偽を計算する。中身の無い記号（公理の行）に行き着く R は、公理とする。
-- 節の判定: 偽の子があれば偽。決まらない子があれば決まらない。ほかは真（公理の子があれば、公理に頼る真）。 -/
+- 節の判定: 偽の子があれば偽。決まらない子があれば決まらない。ほかは真（公理の子があれば、公理に頼る真）。
+- 偽の R の反例: 本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素の番号（入れ子なら、内側の番号も）。「かつ」なら、偽の項の反例。 -/
 
 open Lean Meta Elab Command
 
@@ -20,11 +21,13 @@ structure Node where
   reason : String
   children : Array Node
   -- C が引数を渡した、信頼性条件の定義の名前（C のほかは空）
-  definition : String
+  definition : String := ""
+  -- 偽の R の反例（R のほかは空）
+  counterexamples : Array String := #[]
 
 partial def Node.toJson (node : Node) : Json :=
   Json.mkObj [("name", node.name), ("kind", node.kind), ("verdict", node.verdict), ("reason", node.reason), ("definition", node.definition),
-              ("children", Json.arr (node.children.map Node.toJson))]
+              ("counterexamples", Json.arr (node.counterexamples.map Json.str)), ("children", Json.arr (node.children.map Node.toJson))]
 
 partial def conjuncts (e : Expr) : List Expr :=
   match e.getAppFnArgs with
@@ -80,13 +83,62 @@ unsafe def vacuous (e : Expr) : MetaM Bool := do
     return false
   | _ => return false
 
+/-- 反例を出す要素の数の上限（どの x ∈ L でも、の 1 段ごと）。 -/
+def counterexampleLimit : Nat := 20
+
+/-- x ∈ L の L（x が要素の側にあるとき）。 -/
+def memberList? (premise x : Expr) : Option Expr :=
+  match premise.getAppFnArgs with
+  | (``Membership.mem, #[_, _, _, a, b]) => if b == x then some a else if a == x then some b else none
+  | _ => none
+
+/-- 偽の R の反例。本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素の番号（入れ子なら、内側の番号も）。「かつ」なら、偽の項の反例。
+番号は、Values.lean の L の何番目か（1 から数える）。 -/
+unsafe def counterexamples (e : Expr) : MetaM (Array String) := do
+  let e ← whnfR e
+  if let (``And, #[a, b]) := e.getAppFnArgs then
+    let mut found := #[]
+    for part in [a, b] do
+      if (← decideProp part) matches .ok false then
+        found := found ++ (← counterexamples part)
+    return found
+  let .forallE name type body info := e | return #[]
+  withLocalDecl name info type fun x => do
+    let .forallE _ premise rest _ := body.instantiate1 x | return #[]
+    if rest.hasLooseBVars then return #[]
+    let some list := memberList? premise x | return #[]
+    if list.containsFVar x.fvarId! then return #[]
+    let elementAt (i : Expr) : MetaM Expr := do
+      mkAppM ``List.getD #[list, i, ← mkAppOptM ``Inhabited.default #[type, none]]
+    let failing ← withLocalDeclD `i (mkConst ``Nat) fun i => do
+      let prop := rest.replaceFVar x (← elementAt i)
+      let inst ← synthInstance (mkApp (mkConst ``Decidable) prop)
+      let test ← mkLambdaFVars #[i] (mkApp (mkConst ``not) (mkApp2 (mkConst ``Decidable.decide) prop inst))
+      let indices ← mkAppM ``List.filter #[test, ← mkAppM ``List.range #[← mkAppM ``List.length #[list]]]
+      evalExpr (List Nat) (mkApp (mkConst ``List [levelZero]) (mkConst ``Nat)) indices
+    -- 外の段の要素の中の並びは、「その中」と書く
+    let shown := if list.isAppOf ``List.getD then "その中" else s!"{← ppExpr list} "
+    let mut found := #[]
+    for i in failing.take counterexampleLimit do
+      let inner ← counterexamples (rest.replaceFVar x (← elementAt (mkNatLit i)))
+      let here := s!"{shown}の {i + 1} 番目"
+      found := found ++ (if inner.isEmpty then #[here] else inner.map (s!"{here}、" ++ ·))
+    if failing.length > counterexampleLimit then
+      found := found.push s!"{shown}の、ほか {failing.length - counterexampleLimit} 個"
+    return found
+
 unsafe def judgeLeaf (name : String) (kind : String) (e : Expr) : MetaM Node := do
   match ← decideProp e with
-  | .ok result => return ⟨name, kind, if result then "true" else "false", "", #[], ""⟩
+  | .ok result =>
+    -- 反例が取れなくても、判定は変えない
+    let mut found := #[]
+    unless result do
+      try found ← counterexamples e catch _ => pure ()
+    return { name, kind, verdict := if result then "true" else "false", reason := "", children := #[], counterexamples := found }
   | .error reason =>
-    if ← vacuous e then return ⟨name, kind, "true", "その場合でない", #[], ""⟩
-    if ← reachesOpaque e then return ⟨name, kind, "axiom", "", #[], ""⟩
-    return ⟨name, kind, "undetermined", reason, #[], ""⟩
+    if ← vacuous e then return { name, kind, verdict := "true", reason := "その場合でない", children := #[] }
+    if ← reachesOpaque e then return { name, kind, verdict := "axiom", reason := "", children := #[] }
+    return { name, kind, verdict := "undetermined", reason, children := #[] }
 
 def combine (children : Array Node) : String :=
   if children.any (·.verdict == "false") then "false"
@@ -134,7 +186,7 @@ unsafe def judge (e : Expr) : MetaM Node := do
     if parts.length == 1 && kind == "T" && (← nodeKind' parts.head!).isNone then
       return ← judgeLeaf name "T" body
     let children ← parts.toArray.mapM judge
-    return ⟨name, kind, combine children, "", children, ""⟩
+    return { name, kind, verdict := combine children, reason := "", children }
   | none => judgeLeaf name "R" e
 where
   nodeKind' (e : Expr) : MetaM (Option String) := do

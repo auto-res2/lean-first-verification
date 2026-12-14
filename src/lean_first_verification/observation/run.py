@@ -41,6 +41,8 @@ NUMPY_TYPE_NAMES = {"|u1": "uint8", "|i1": "int8", "<i4": "int32", "<i8": "int64
 def run(mode: str) -> None:
     commit = declarations.declared_commit()
     subprocess.run(["git", "worktree", "add", "--detach", str(EXECUTION), commit], check=True)
+    # submodule は、commit が指すものを取り出す（取得元は .gitmodules。計算機の上のパスも受け付ける）。違う commit なら、下の --dirty に出る
+    subprocess.run(["git", "-C", str(EXECUTION), "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive"], check=True)
     subprocess.run([sys.executable, "-m", "lean_first_verification", "execute", mode], cwd=EXECUTION, check=True)
     shutil.rmtree(RUN_OUTPUT, ignore_errors=True)
     shutil.copytree(EXECUTION / RUN_OUTPUT, RUN_OUTPUT)
@@ -281,6 +283,10 @@ def _download(location: str, path: Path) -> str:
 
 
 def _checksum(path: Path) -> str:
+    """SHA-256。フォルダなら、中のすべてのファイルの「相対パス SHA-256」の行を、パスの順に並べたものの SHA-256（リンクは先をたどる）。"""
+    if path.is_dir():
+        files = sorted((file.relative_to(path).as_posix(), file) for file in path.rglob("*") if file.is_file())
+        return hashlib.sha256("".join(f"{name} {_checksum(file)}\n" for name, file in files).encode()).hexdigest()
     digest = hashlib.sha256()
     with path.open("rb") as file:
         while block := file.read(1 << 20):
@@ -318,19 +324,28 @@ def _build_from_source(source: dict) -> dict:
             "configure": source["configure"], "build": source["build"], "version": shown}
 
 
+def _fetched(item: dict) -> str:
+    """item の location のチェックサム。path があれば、そこへ取得する。無ければ、写さずに、その場で計算する（計算機の上の大きなファイルやフォルダ）。"""
+    return _download(item["location"], Path(item["path"])) if "path" in item else _checksum(Path(item["location"]))
+
+
 def _start_inference_server(server: dict) -> tuple[subprocess.Popen, dict]:
     """推論サーバーを、実験のプロセスの外で用意して起動する。応答するまで待ち、サーバーへの問い合わせの結果を、そのまま記録する。
 
     配布物（archive）とモデルのファイル（model）は、ここで取得し、チェックサムを記録する。配布物の代わりに source があれば、そこから組む。
-    loadedModel は、サーバーが、読み込んだと答えたパス（問い合わせの結果の、loaded_model_keys をたどった先）のファイルと、そのチェックサム。"""
+    loadedModel は、サーバーが、読み込んだと答えたパス（問い合わせの結果の、loaded_model_keys をたどった先）のファイルと、そのチェックサム。
+    chat_template_file があれば、その中身を記録する（chat template を問い合わせで答えないサーバーのため）。"""
     model = server["model"]
-    record = {"model": {"location": model["location"], "path": model["path"], "checksum": _download(model["location"], Path(model["path"]))}}
+    record = {"model": {"location": model["location"], "path": model.get("path", model["location"]), "checksum": _fetched(model)}}
     if "source" in server:
         record["source"] = _build_from_source(server["source"])
     else:
         archive = server["archive"]
-        record["archive"] = {"location": archive["location"], "checksum": _download(archive["location"], Path(archive["path"]))}
-        shutil.unpack_archive(archive["path"], archive["extract_to"], filter="data")
+        record["archive"] = {"location": archive["location"], "checksum": _fetched(archive)}
+        if "extract_to" in archive:
+            shutil.unpack_archive(archive["path"], archive["extract_to"], filter="data")
+    if "chat_template_file" in server:
+        record["chatTemplate"] = Path(server["chat_template_file"]).read_text(encoding="utf-8")
     variables = _parallelism_variables(server["parallelism"])
     with INFERENCE_SERVER_FULL_LOG.open("wb") as log:
         started = subprocess.Popen(server["command"], env=os.environ | variables, stdout=log, stderr=subprocess.STDOUT)

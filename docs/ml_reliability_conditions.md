@@ -125,6 +125,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | 実験のプロセスの実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数、メモリ使用量）は、実行中に観測され、artifact に記録される | 公理（AIRAS の仕組み） | `UsesEnvironment.usageRecorded` |
 | 〃 | 実験のプロセスの最大メモリ使用量は、終了時に観測され、artifact に記録される | 公理（AIRAS の仕組み） | `UsesEnvironment.maxMemoryRecorded` |
 | 〃 | 観測の仕組みは、実験のプロセスを動かす計算機の上で、そのプロセスを起動して観測する | 公理（AIRAS の仕組み） | `UsesEnvironment.observedOnMachine` |
+| 〃 | 別の計算機で動かした実行の値（送ったコードとファイル、作業の場所の最初のファイル、記録のチェックサム）は、実験のプロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `UsesEnvironment.remoteRunRecorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `UsesEnvironment.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `UsesEnvironment.converted` |
@@ -133,6 +134,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | Lean に渡された実行中の値は、Lean に渡された並列数を超えない | Lean | `UsesEnvironment.usageWithinParallelism` |
 | 〃 | Lean に渡された実行中のメモリ使用量は、Lean に渡された最大メモリ使用量を超えない | Lean | `UsesEnvironment.usageWithinMaxMemory` |
 | 〃 | Lean に渡された最大メモリ使用量は、宣言した上限以下である | Lean | `UsesEnvironment.maxMemoryWithinLimit` |
+| 〃 | 別の計算機で動かしたかどうかは宣言と一致する | Lean | `UsesEnvironment.remoteMatches` |
 | 〃 | （別の計算機で動かす場合）計算機に送ったコードのチェックサムは、宣言した commit のコードのチェックサムと一致する | Lean | `UsesEnvironment.sentCodeMatches` |
 | 〃 | （別の計算機で動かす場合）計算機の作業の場所の最初のファイルは、送ったコードのファイルだけである | Lean | `UsesEnvironment.freshWorkspace` |
 | 〃 | （別の計算機で動かす場合）持ち帰った記録のチェックサムは、計算機の側で計算したチェックサムと一致する | Lean | `UsesEnvironment.returnedRecordMatches` |
@@ -650,9 +652,9 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | 推論サーバーの並列数（スレッド数、プロセス数、使う GPU の数）は、起動時に推論サーバーのプロセスに渡され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.parallelismRecorded` |
 | 〃 | 推論サーバーのプロセスの実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数、メモリ使用量）は、実行中に観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.usageRecorded` |
 | 〃 | 推論サーバーのプロセスの最大メモリ使用量は、終了時に観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.maxMemoryRecorded` |
-| 〃 | 推論サーバーが問い合わせに答えた値（応答した場所、コンテキスト長、リクエストの同時処理数、読み込んだモデルのファイルのパス）は、起動の後にプロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.answerRecorded` |
-| 〃 | 推論サーバーが読み込んだと答えたパスのファイルのチェックサムは、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.loadedModelRecorded` |
-| 〃 | 推論サーバーの出力のうち、リクエストの処理の終わりの行は、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.logRecorded` |
+| 〃 | 推論サーバーが問い合わせまたは出力で答えた値（応答した場所、コンテキスト長、リクエストの同時処理数、読み込んだモデルのファイルのパス）は、起動の後にプロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.answerRecorded` |
+| 〃 | 推論サーバーが読み込んだと答えたパスのファイル（フォルダなら中のすべてのファイル）のチェックサムは、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.loadedModelRecorded` |
+| 〃 | 推論サーバーの出力のうち、宣言した形の行（リクエストの処理の行など）は、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.logRecorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `RunsInferenceServer.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `RunsInferenceServer.converted` |
@@ -715,7 +717,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | P | 入力 | `List ObservedValue` | 送るプロンプトのファイル |
 | F | 宣言 | `DeclaredLlmCall` | 呼び出しの関数、仕様 S、プロンプトのフォルダを読む関数とファイルの数、レスポンスのフォルダに書く関数とファイルの数、送り先、実験のプロセスが接続してよい相手、呼び出しの数、系列ごとの呼び出しの上限（宣言しなければ none） |
 | M | 宣言 | `String` | レスポンスのモデルの名前 |
-| θ | 宣言 | `DeclaredLlmSettings` | リクエストの設定（モデルの名前、出力の上限など）、サンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）、シードと推論サーバーの版（乱数を使わなければ none） |
+| θ | 宣言 | `DeclaredLlmSettings` | リクエストの設定（モデルの名前、出力の上限など）、サンプリングの設定値（推論サーバーが応答かログに載せるもの）、シードと推論サーバーの版（乱数を使わなければ none） |
 | A | 出力 | `List ObservedValue` | 書き込んだレスポンスのファイル |
 
 | 条件名 | 検証するもの | 検証器 | Lean |
@@ -747,7 +749,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだプロンプトが Pᵢ、書き込んだレスポンスが Aᵢ のものがある | Lean | `CallsLlm.callsMap` |
 | 〃 | 関数 F に渡されたプロンプト P の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである | Lean | `FromEarlierInSeries` |
 | 宣言一致の条件 | 成功したどのレスポンスでも、モデルの名前は宣言と一致する | Lean | `CallsLlm.modelMatches` |
-| 〃 | 成功したどのレスポンスでも、サンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は宣言と一致する | Lean | `CallsLlm.samplingMatches` |
+| 〃 | 成功したどのレスポンスでも、推論サーバーが応答かログに載せたサンプリングの設定値は宣言と一致する | Lean | `CallsLlm.samplingMatches` |
 | 〃 | Lean に渡された関数 F のリクエストの送り先はすべて検証機構が起動した推論サーバーである | Lean | `CallsLlm.sentToStartedServer` |
 | リーク防止の条件 | どのリクエストでも、プロンプトに正解のデータ（正解だけにある行）は含まれていない | Lean | `CallsLlm.noAnswerInPrompts` |
 | チェリーピックの条件 | Lean に渡された呼び出しの数は、失敗した呼び出しも含めて、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `CallsLlm.requestCountMatches` |

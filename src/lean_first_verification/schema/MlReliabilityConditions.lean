@@ -557,7 +557,7 @@ structure DeclaredLlmCall where
   perSeriesLimit : Option ℕ
   deriving DecidableEq, Inhabited
 
-/-- LLM の設定値。request は、リクエストの欄（messages を除く。モデルの名前、出力の上限など）。sampling は、推論サーバーの応答に載るサンプリングの設定値。
+/-- LLM の設定値。request は、リクエストの欄（messages を除く。モデルの名前、出力の上限など）。sampling は、推論サーバーが応答かログに載せるサンプリングの設定値。
 seed と serverVersion は、シードと、推論サーバーが応答に載せる版（乱数を使わなければ、どちらも none）。 -/
 structure DeclaredLlmSettings where
   request : List (String × String)
@@ -931,6 +931,8 @@ opaque usageRecorded (artifact : Artifact) : Prop
 opaque maxMemoryRecorded (artifact : Artifact) : Prop
 /-- artifact への記録条件（公理）：観測の仕組みは、実験のプロセスを動かす計算機の上で、そのプロセスを起動して観測する。 -/
 opaque observedOnMachine (artifact : Artifact) : Prop
+/-- artifact への記録条件（公理）：別の計算機で動かした実行の値（送ったコードとファイル、作業の場所の最初のファイル、記録のチェックサム）は、実験のプロセスの外で観測され、artifact に記録される。 -/
+opaque remoteRunRecorded (artifact : Artifact) : Prop
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
 abbrev parsed (record : Record) : Prop :=
   ParsedFromArtifact record.artifact record.environment ∧ ParsedFromArtifact record.artifact record.parallelism
@@ -954,6 +956,8 @@ abbrev usageWithinParallelism (record : Record) : Prop :=
 abbrev usageWithinMaxMemory (record : Record) : Prop := record.sampledUsage.peakMemoryMebibytes ≤ record.maxMemoryMebibytes
 /-- 宣言一致の条件（Lean）：Lean に渡された最大メモリ使用量は、宣言した上限以下である。 -/
 abbrev maxMemoryWithinLimit (record : Record) (E : DeclaredHardwareAndOs) : Prop := record.maxMemoryMebibytes ≤ E.memoryUsageLimitMebibytes
+/-- 宣言一致の条件（Lean）：別の計算機で動かしたかどうかは宣言と一致する。 -/
+abbrev remoteMatches (record : Record) (E : DeclaredHardwareAndOs) : Prop := E.remote = record.remoteRun.isSome
 /-- 宣言一致の条件（Lean）：（別の計算機で動かす場合）計算機に送ったコードのチェックサムは、宣言した commit のコードのチェックサムと一致する。 -/
 abbrev sentCodeMatches (record : Record) (E : DeclaredHardwareAndOs) : Prop :=
   E.remote = true → ∃ r ∈ record.remoteRun.toList, r.sentCodeChecksum = r.declaredCodeChecksum
@@ -971,11 +975,11 @@ abbrev UsesEnvironment (record : Record) (E : DeclaredHardwareAndOs) : Prop :=
   R0 record
   ∧ UsesEnvironment.machineRecorded record.artifact ∧ UsesEnvironment.parallelismRecorded record.artifact
   ∧ UsesEnvironment.usageRecorded record.artifact ∧ UsesEnvironment.maxMemoryRecorded record.artifact
-  ∧ UsesEnvironment.observedOnMachine record.artifact
+  ∧ UsesEnvironment.observedOnMachine record.artifact ∧ UsesEnvironment.remoteRunRecorded record.artifact
   ∧ DigestMatches record ∧ UsesEnvironment.parsed record ∧ UsesEnvironment.converted record
   ∧ UsesEnvironment.environmentMatches record E ∧ UsesEnvironment.parallelismMatches record E
   ∧ UsesEnvironment.usageWithinParallelism record ∧ UsesEnvironment.usageWithinMaxMemory record
-  ∧ UsesEnvironment.maxMemoryWithinLimit record E
+  ∧ UsesEnvironment.maxMemoryWithinLimit record E ∧ UsesEnvironment.remoteMatches record E
   ∧ UsesEnvironment.sentCodeMatches record E ∧ UsesEnvironment.freshWorkspace record E
   ∧ UsesEnvironment.returnedRecordMatches record E
 
@@ -1599,11 +1603,11 @@ opaque parallelismRecorded (artifact : Artifact) : Prop
 opaque usageRecorded (artifact : Artifact) : Prop
 /-- artifact への記録条件（公理）：推論サーバーのプロセスの最大メモリ使用量は、終了時に観測され、artifact に記録される。 -/
 opaque maxMemoryRecorded (artifact : Artifact) : Prop
-/-- artifact への記録条件（公理）：推論サーバーが問い合わせに答えた値（応答した場所、コンテキスト長、リクエストの同時処理数、読み込んだモデルのファイルのパス）は、起動の後にプロセスの外で観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：推論サーバーが問い合わせまたは出力で答えた値（応答した場所、コンテキスト長、リクエストの同時処理数、読み込んだモデルのファイルのパス）は、起動の後にプロセスの外で観測され、artifact に記録される。 -/
 opaque answerRecorded (artifact : Artifact) : Prop
-/-- artifact への記録条件（公理）：推論サーバーが読み込んだと答えたパスのファイルのチェックサムは、プロセスの外で観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：推論サーバーが読み込んだと答えたパスのファイル（フォルダなら中のすべてのファイル）のチェックサムは、プロセスの外で観測され、artifact に記録される。 -/
 opaque loadedModelRecorded (artifact : Artifact) : Prop
-/-- artifact への記録条件（公理）：推論サーバーの出力のうち、リクエストの処理の終わりの行は、プロセスの外で観測され、artifact に記録される。 -/
+/-- artifact への記録条件（公理）：推論サーバーの出力のうち、宣言した形の行（リクエストの処理の行など）は、プロセスの外で観測され、artifact に記録される。 -/
 opaque logRecorded (artifact : Artifact) : Prop
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
 abbrev parsed (record : Record) : Prop := ParsedFromArtifact record.artifact record.server ∧ ParsedFromArtifact record.artifact record.exchanges
@@ -1746,7 +1750,7 @@ abbrev callsMap (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall)
 /-- 宣言一致の条件（Lean）：成功したどのレスポンスでも、モデルの名前は宣言と一致する。 -/
 abbrev modelMatches (record : Record) (F : DeclaredLlmCall) (M : String) : Prop :=
   ∀ e ∈ record.exchangesOf F.function.name, e.status = 200 → e.model = M
-/-- 宣言一致の条件（Lean）：成功したどのレスポンスでも、サンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は宣言と一致する。 -/
+/-- 宣言一致の条件（Lean）：成功したどのレスポンスでも、推論サーバーが応答かログに載せたサンプリングの設定値は宣言と一致する。 -/
 abbrev samplingMatches (record : Record) (F : DeclaredLlmCall) (θ : DeclaredLlmSettings) : Prop :=
   ∀ e ∈ record.exchangesOf F.function.name, e.status = 200 → e.sampling = θ.sampling
 /-- 宣言一致の条件（Lean）：Lean に渡された関数 F のリクエストの送り先はすべて検証機構が起動した推論サーバーである。 -/

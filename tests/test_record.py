@@ -1,7 +1,10 @@
 import gzip
 import io
+import json
+import subprocess
 import tarfile
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
@@ -120,3 +123,66 @@ def test_training_checks_collect_the_epochs_inside_each_call(monkeypatch):
     calls = [{"function": name} for name in ("steps.fit", "steps.step", "steps.step", "steps.step")]
     assert record.Builder.__new__(record.Builder).training_checks(calls, raw) == [
         {"function": "steps.fit", "data": ["t", "y"], "epochRows": [["t1", "t2", "y1", "y2"]] * 2}]
+
+
+# vLLM のログ（--enable-log-requests と --log-level DEBUG）の形。a のプロンプトは、ログの区切りと同じ文字を中に持つ
+VLLM_LOG = """(APIServer pid=1) INFO 12-15 03:48:08 [startup.py:96] non-default args: {'model': '/models/m', 'max_model_len': 64, 'max_num_seqs': 4}
+(APIServer pid=1) DEBUG 12-15 03:48:45 [request_logger.py:56] Request chatcmpl-a details: prompt: '<s><|im_start|>user\\nhi, prompt_token_ids: [1]<|im_end|>\\n<|im_start|>assistant\\n', prompt_token_ids: [0, 1], prompt_embeds shape: None.
+(APIServer pid=1) INFO 12-15 03:48:45 [request_logger.py:66] Received request chatcmpl-a: params: SamplingParams(n=1, presence_penalty=0.0, frequency_penalty=0.0, repetition_penalty=1.0, temperature=1.0, top_p=0.95, top_k=0, min_p=0.0, seed=None, stop=[], max_tokens=54), lora_request: None.
+(APIServer pid=1) DEBUG 12-15 03:48:46 [request_logger.py:56] Request chatcmpl-b details: prompt: '<|im_start|>user\\nyo<|im_end|>\\n<|im_start|>assistant\\n', prompt_token_ids: [5], prompt_embeds shape: None.
+(APIServer pid=1) INFO 12-15 03:48:46 [request_logger.py:66] Received request chatcmpl-b: params: SamplingParams(n=1, presence_penalty=0.0, frequency_penalty=0.0, repetition_penalty=1.0, temperature=0.0, top_p=1.0, top_k=0, min_p=0.0, seed=3, stop=[], max_tokens=8), lora_request: None.
+"""
+VLLM_TEMPLATE = ("{{- bos_token }}{%- for message in messages %}{{- '<|im_start|>' + message.role + '\\n' + message.content + '<|im_end|>\\n' }}{%- endfor %}"
+                 "{%- if add_generation_prompt %}{{- '<|im_start|>assistant\\n' }}{%- endif %}")
+
+
+def vllm_exchange(content, status=200, identifier="", prompt_tokens=0, completion_tokens=0):
+    response = {"id": identifier, "model": "m", "system_fingerprint": "vllm-0.35.0-3d2eb8cc",
+                "choices": [{"message": {"content": "ok"}}],
+                "usage": {"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens, "prompt_tokens_details": {"cached_tokens": 0}}}
+    return json.dumps({"url": "http://127.0.0.1:8000/v1/chat/completions", "request": {"model": "m", "messages": [{"role": "user", "content": content}]},
+                       "status": status, "response": response if status == 200 else {"error": "too long"}})
+
+
+def test_vllm_values_come_from_the_log_lines_with_the_response_id(stored, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    Path("formal").mkdir()
+    Path("formal/execution.json").write_text(json.dumps({"inference_server": {
+        "kind": "vllm", "log_pattern": "Received request|details: prompt|non-default args", "processed_pattern": "Received request",
+        "template_variables": {"bos_token": "<s>"}}}))
+    stored({"inference_server.log": VLLM_LOG,
+            "llm_exchanges.jsonl": "\n".join([vllm_exchange("hi, prompt_token_ids: [1]", identifier="chatcmpl-a", prompt_tokens=10, completion_tokens=54),
+                                              vllm_exchange("yo", identifier="chatcmpl-b", prompt_tokens=5, completion_tokens=5),
+                                              vllm_exchange("x " * 100, status=400)]) + "\n"})
+    server = {"archive": {"location": "/images/vllm.sif", "checksum": "c"}, "command": ["apptainer"], "chatTemplate": VLLM_TEMPLATE,
+              "queries": {"models": {"data": [{"max_model_len": 64}]}}, "loadedModel": {"path": "/models/m", "checksum": "m"},
+              "usage": {"configured": record.ZERO_PARALLELISM, "sampled": record.ZERO_USAGE, "final": {"maxMemoryMebibytes": 1}}}
+    builder = record.Builder("r", "sanity")
+    exchanges = builder.exchanges([], [], server)
+    assert [(e["sampling"], e["seed"], e["truncated"], e["serverVersion"]) for e in exchanges] == [
+        (["1.0", "0", "0.95", "0.0", "1.0", "0.0", "0.0"], None, True, "vllm-0.35.0-3d2eb8cc"),
+        (["0.0", "0", "1.0", "0.0", "1.0", "0.0", "0.0"], 3, False, "vllm-0.35.0-3d2eb8cc"),
+        ([], None, False, None)]
+    checked = builder.server(server, exchanges)
+    assert (checked["contextLength"], checked["concurrentRequestCount"], checked["processedRequestCount"]) == (64, 4, 2)
+    # b は、サーバーのプロンプトに bos_token が無いので、一致しない
+    assert checked["chatTemplateCheck"] == {"templateChecksum": record._sha(VLLM_TEMPLATE.encode()), "thinking": True, "responseCount": 2,
+                                            "mismatchedPromptCount": 1}
+
+
+def test_the_remote_run_takes_the_tree_of_the_declared_commit(stored, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]
+    subprocess.run(["git", "init", "--quiet"], check=True)
+    Path("a.txt").write_text("a")
+    subprocess.run(git + ["add", "."], check=True)
+    subprocess.run(git + ["commit", "--quiet", "-m", "a"], check=True)
+    head = subprocess.run(["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    tree = subprocess.run(["git", "rev-parse", "HEAD^{tree}"], check=True, capture_output=True, text=True).stdout.strip()
+    monkeypatch.setattr(record.declarations, "declared_commit", lambda: head)
+    remote = {"sentCodeChecksum": tree, "initialWorkspaceFiles": ["x", "y"], "sentCodeFiles": ["y", "x"], "returnedChecksum": "r", "remoteChecksum": "r"}
+    stored({"remote_run.json": json.dumps(remote)})
+    builder = record.Builder("r", "sanity")
+    assert builder.remote_run() == remote | {"declaredCodeChecksum": tree}
+    stored({})
+    assert record.Builder("r", "sanity").remote_run() is None
