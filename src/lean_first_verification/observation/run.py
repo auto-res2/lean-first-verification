@@ -372,8 +372,9 @@ def _start_inference_server(server: dict) -> tuple[subprocess.Popen, dict]:
 
 def _stop_inference_server(started: subprocess.Popen, server: dict, record: dict, sampled: dict) -> None:
     """推論サーバーを止め、記録（inference_server.json）と、ログのうち宣言した形に合う行（inference_server.log）を書く。"""
-    # 止める前に、OS が持っている、サーバーのプロセスの最大のメモリ使用量（KiB）を読む
-    final = math.ceil(int(_status(started.pid).get("VmHWM", "0 kB").split()[0]) / 1024)
+    # 止める前に、OS が持っている、サーバーのプロセスの木の、プロセスごとの最大のメモリ使用量（KiB）を読み、最大のものを取る
+    # （実行中の測定も、木の中で最大のプロセスの値。コンテナで動かすと、モデルを持つのは子のプロセス）
+    final = math.ceil(max((int(_status(process).get("VmHWM", "0 kB").split()[0]) for process in _process_tree(started.pid)), default=0) / 1024)
     started.terminate()
     started.wait()
     pattern = re.compile(server["log_pattern"])

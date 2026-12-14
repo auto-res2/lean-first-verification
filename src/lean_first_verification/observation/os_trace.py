@@ -583,10 +583,12 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
                 libc.ptrace(PTRACE_GETEVENTMSG, thread, None, ctypes.byref(created))
                 if process_of(created.value) == created.value:
                     observed[created.value] = {"process": created.value, "parent": process_of(thread), "started": len(calls), "ended": None}
-            elif status >> 16 == PTRACE_EVENT_EXIT and thread == root:
-                # 最大のメモリは、メモリをまだ持っている、終わる直前に読む。終わった後の ru_maxrss は、CPU ごとにためた数え
-                # （64 KiB のページで、CPU 1 つあたり最大 18 MiB ほど）を足さない値で、CPU の多い計算機では小さく出る（0 にもなる）
-                high_water = int(re.search(r"^VmHWM:\s+(\d+)", Path(f"/proc/{root}/status").read_text(), re.M).group(1))
+            elif status >> 16 == PTRACE_EVENT_EXIT and process_of(thread) == thread:
+                # 最大のメモリは、プロセスごとに、メモリをまだ持っている、終わる直前に読み、プロセスの木で最大のもの（実行中の測定も、木の中で最大の
+                # プロセスの値）。終わった後の ru_maxrss は、CPU ごとにためた数え（64 KiB のページで、CPU 1 つあたり最大 18 MiB ほど）を
+                # 足さない値で、CPU の多い計算機では小さく出る（0 にもなる）
+                found = re.search(r"^VmHWM:\s+(\d+)", Path(f"/proc/{thread}/status").read_text(), re.M)
+                high_water = max(high_water, int(found.group(1)) if found else 0)
         elif stop == signal.SIGSTOP and thread not in seen:
             pass  # 新しいスレッドや子プロセスの、最初の停止
         else:

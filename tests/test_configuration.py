@@ -234,3 +234,9 @@ def ask(url):
 
 def test_missing_function():
     assert check("preprocessSpec", FOLLOWING, "missing")["violations"] == ["関数 missing が無い"]
+
+
+def test_pairs_and_list_items_are_values_of_their_field():
+    pair = {"fields": [["fst", {"string": "a"}], ["snd", {"fields": [["fst", {"string": ""}], ["snd", {"number": 0.0}]]}]]}
+    configuration = {"fields": [["variants", {"list": [pair, pair]}], ["limits", pair], ["seed", {"number": 0}]]}
+    assert split_configuration(configuration) == ([], [], ["variants", "limits", "seed"])

@@ -36,7 +36,7 @@
 | ライブラリ | 使う名前（呼び出しと、値としての参照）のライブラリが、構成のライブラリに無い。ライブラリごとに、最初の 1 か所だけを出す |
 | 部品 | 構成の部品を、呼ぶか値として使う所が無い。`X.__init__` は `X(...)` で、`X.__call__` は値の呼び出しがあれば、名前だけで照合する |
 | 層の並び | `torch.nn.Sequential(...)` が無い。引数の部品の並びが、構成の層の並びと違う |
-| 設定値 | 設定値の欄の名前（`epochCount` → `epoch_count`）が、工程の関数の引数に無い |
+| 設定値 | 設定値の欄の名前（`epochCount` → `epoch_count`）が、工程の関数の引数に無い。組（`(a, b)`）や並びの要素の中の欄は、それを持つ欄の値の中身で、設定値の欄ではない |
 | 逆向き | 呼ぶものが、構成の部品でも共通の一覧でもない。構成の部品のクラスのメソッド（`torch.optim.SGD.step`）は、部品のうち。構成に層の並びがあれば、`torch.nn.Sequential` も部品のうち |
 | 逆向き（環境変数） | `os.environ[...]`、`os.environ.get(...)`、`os.getenv(...)` で読む名前が、実験の実行が渡すもの（`OMP_NUM_THREADS`、`OPENBLAS_NUM_THREADS`、`MKL_NUM_THREADS`、`CUDA_VISIBLE_DEVICES`、`llm_proxy` の `base_url_variable`）でない。名前が文字の字面でない。`os.environ` をまとめて使う |
 

@@ -34,11 +34,14 @@ def split_configuration(value: dict, field: str = "") -> tuple[list[str], list[l
     if "list" in value and value["list"] and all("library" in item for item in value["list"]):
         names = [item["library"] for item in value["list"]]
         return names, [names], []
-    parts = [split_configuration(item) for item in value.get("list", [])] + [split_configuration(inner, name) for name, inner in value.get("fields", [])]
-    components = [name for part in parts for name in part[0]]
-    layers = [names for part in parts for names in part[1]]
-    settings = [name for part in parts for name in part[2]]
-    if "fields" not in value and field:
+    items = [split_configuration(item) for item in value.get("list", [])]
+    fields = [split_configuration(inner, name) for name, inner in value.get("fields", [])]
+    components = [name for part in items + fields for name in part[0]]
+    layers = [names for part in items + fields for names in part[1]]
+    # 組（Prod の fst と snd）と並びの要素は、それを持つ欄の 1 つの設定値の中身で、それぞれの欄は設定値ではない
+    pair = [name for name, _ in value.get("fields", [])] == ["fst", "snd"]
+    settings = [] if pair else [name for part in fields for name in part[2]]
+    if field and ("fields" not in value or pair and not components):
         settings.append(field)
     return components, layers, settings
 

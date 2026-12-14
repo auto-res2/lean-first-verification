@@ -468,7 +468,15 @@ class Builder:
         served = _vllm_requests(self.server_log()) if vllm else {}
         context_length = _context_length(server, config) if vllm else 0
         answer_lines = {line for entry in prepared for line in entry.get("testLineSha256s", [])}
-        senders = {value["checksum"]: call["function"] for call in calls for value in call["reads"] if value["checksum"]}
+        # 送った関数は、そのプロンプトを読み、そのレスポンスを書いた呼び出しの関数。会話をつなぐ関数が、後で同じプロンプトを読むことや、
+        # 別の関数が同じ中身のプロンプトを送ることがあるので、プロンプトだけでは決めない。合う呼び出しが無ければ、プロンプトを最初に読んだ呼び出しの関数
+        senders = {(read["checksum"], written["checksum"]): call["function"] for call in calls for read in call["reads"] for written in call["writes"]
+                   if read["checksum"] and written["checksum"]}
+        readers: dict[str, str] = {}
+        for call in calls:
+            for value in call["reads"]:
+                if value["checksum"]:
+                    readers.setdefault(value["checksum"], call["function"])
         result = []
         for line in self.read("llm_exchanges.jsonl").decode().splitlines():
             if not line:
@@ -489,10 +497,11 @@ class Builder:
                 usage = response.get("usage") or {}
                 truncated = (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0) >= context_length
             content = github._content(response) if succeeded else ""
+            prompt_checksum, response_checksum = _sha(prompt.encode()), _sha(content.encode()) if succeeded else EMPTY
             result.append({
-                "function": senders.get(_sha(prompt.encode()), "(不明)"), "upstream": exchange.get("url", ""),
+                "function": senders.get((prompt_checksum, response_checksum)) or readers.get(prompt_checksum, "(不明)"), "upstream": exchange.get("url", ""),
                 "settings": sorted((key, json.dumps(value, ensure_ascii=False)) for key, value in request.items() if key != "messages"),
-                "prompt": _sha(prompt.encode()), "status": exchange["status"], "response": _sha(content.encode()) if succeeded else EMPTY,
+                "prompt": prompt_checksum, "status": exchange["status"], "response": response_checksum,
                 "model": response.get("model", ""),
                 "sampling": sampling,
                 "seed": seed if isinstance(seed, int) and not isinstance(seed, bool) and seed >= 0 else None,

@@ -13,7 +13,7 @@
 | `calls` | OS の観測の、実験コードの関数の呼び出し。関数の名前は「ファイルの名前.関数の名前」。数、文字列、真偽、None の引数は `settings`（JSON の表記）、ほかは `arguments`（並びは要素に分ける）。`reads` と `writes` は、その呼び出しの間に、その関数が読み書きしたファイル（読み込みは、中身をすべて読んだもの） |
 | メモリの値 | 場所は `memory`。中身（SHA-256、数、項目の名前）で追う。関数の入口の検査（pydantic）で写し直されても、同じ値になる。（列の名前、値）の組の並びは、項目の名前と、値の並びの SHA-256 を持つ |
 | ファイルの値 | 場所は、リポジトリの一番上からのパス。中身の SHA-256 は、artifact の実験の出力か、データの用意の記録から取る |
-| `exchanges` | 中継の記録。送った関数は、プロンプトと同じ中身のファイルを読んだ呼び出しの関数。版とキャッシュのトークンの数は、推論サーバーの応答から取る。サンプリングの設定値、シード、打ち切りは、llama.cpp なら応答から、vLLM（`kind: "vllm"`）なら、応答と同じ id のログの行と、トークンの数から取る（[../observation/inference_server.md](../observation/inference_server.md)） |
+| `exchanges` | 中継の記録。送った関数は、プロンプトと同じ中身のファイルを読み、レスポンスと同じ中身のファイルを書いた呼び出しの関数（無ければ、プロンプトと同じ中身のファイルを最初に読んだ呼び出しの関数）。版とキャッシュのトークンの数は、推論サーバーの応答から取る。サンプリングの設定値、シード、打ち切りは、llama.cpp なら応答から、vLLM（`kind: "vllm"`）なら、応答と同じ id のログの行と、トークンの数から取る（[../observation/inference_server.md](../observation/inference_server.md)） |
 | `server.chatTemplateCheck` | 推論サーバーの chat template（llama.cpp は `/props`、vLLM は記録した `chat_template_file`）を、リクエストの messages に当て、モデルの入力のプロンプト（llama.cpp は応答、vLLM はログ）と比べる |
 | `remoteRun` | 別の計算機で動かした run で、runner が書いた `remote_run.json`。`declaredCodeChecksum` は、宣言した commit の tree（`git rev-parse <commit>^{tree}`）を、ここで計算する。無ければ `none` |
 | `codeChecks` | 仕様 S ごとに、仕様 S の検査、コードの場所、型、値の範囲、構成、振る舞い、LLM as a judge。構成の違反は、逆向きのもの（`outsideConfiguration`）とほか（`missingFromCode`）に、振る舞いの違反は、副作用（`undeclaredSideEffects`）とほか（`hiddenFailures`）に分ける |
