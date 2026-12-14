@@ -89,7 +89,8 @@ arguments は、渡された値のうち、settings に入らないもの（並�
 raised は、例外で抜けたか。reads と writes は、その呼び出しの中で、中身をすべて読んだファイルと、書いたファイル。
 seed と generator は、その呼び出しに渡された乱数生成器の、作ったときのシードと、型の名前（渡されていなければ none）。
 乱数生成器は、実験コードの関数が、引数 seed から作って返したもの。
-process は、呼び出しが起きたプロセスの番号。order は、記録全体の中での、呼び出しの始まりの順番（0 から）。 -/
+process は、呼び出しが起きたプロセスの番号。order は、記録全体の中での、呼び出しの始まりの順番（0 から）。
+argumentsRead は、引数を読めたか（読めなければ、settings、numericSettings、arguments は空）。 -/
 structure Call where
   function : String
   settings : List (String × String)
@@ -103,6 +104,7 @@ structure Call where
   generator : Option String
   process : ℕ
   order : ℕ
+  argumentsRead : Bool
   deriving DecidableEq, Inhabited
 
 /-- 呼び出しに渡されたもの（引数と、読んだファイル）。 -/
@@ -879,6 +881,9 @@ abbrev SeedMatches (record : Record) (f : String) (seed : Option ℕ) : Prop := 
 abbrev GeneratorMatches (record : Record) (f : String) (generator : Option String) : Prop :=
   ∀ c ∈ record.callsOf f, c.generator = generator
 
+/-- artifact への記録条件（Lean）：関数 F のどの呼び出しでも、引数が読めている。 -/
+abbrev ArgumentsRead (record : Record) (f : String) : Prop := ∀ c ∈ record.callsOf f, c.argumentsRead = true
+
 /-- 入力と出力の条件（Lean）：関数 F に渡された X の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである。 -/
 abbrev FromEarlierInSeries (record : Record) (f : String) (X : List ObservedValue) : Prop :=
   ∀ s ∈ record.series, ∀ c ∈ s, c.function = f → ∀ x ∈ c.inputs, x ∈ X →
@@ -1079,7 +1084,7 @@ end LoadsDataset
 /-- ファイル Z を、関数 F で読み込み、データセット Y を得る。 -/
 abbrev LoadsDataset (record : Record) (Z : List ObservedDatasetFile) (F : DeclaredLoad) (Y : List (List ObservedValue)) : Prop :=
   R0 record ∧ LoadsDataset.recorded record.artifact
-  ∧ DigestMatches record ∧ LoadsDataset.parsed record ∧ LoadsDataset.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ LoadsDataset.parsed record ∧ LoadsDataset.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1121,7 +1126,7 @@ end GeneratesDataset
 /-- 関数 F で、データセット Y を取り出す、または生成する（ライブラリの中のデータセットを取り出す場合を含む）。 -/
 abbrev GeneratesDataset (record : Record) (F : DeclaredGeneration) (Y : List ObservedValue) : Prop :=
   R0 record ∧ GeneratesDataset.recorded record.artifact
-  ∧ DigestMatches record ∧ GeneratesDataset.parsed record ∧ GeneratesDataset.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ GeneratesDataset.parsed record ∧ GeneratesDataset.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1172,7 +1177,7 @@ end InteractsWithEnvironment
 /-- 環境 E に、関数 F で入力 X を渡し、観測 Y を得る。 -/
 abbrev InteractsWithEnvironment (record : Record) (E : List ObservedValue) (X : List (List ObservedValue)) (F : DeclaredInteraction) (Y : List (List ObservedValue)) : Prop :=
   R0 record ∧ InteractsWithEnvironment.recorded record.artifact
-  ∧ DigestMatches record ∧ InteractsWithEnvironment.parsed record ∧ InteractsWithEnvironment.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ InteractsWithEnvironment.parsed record ∧ InteractsWithEnvironment.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1210,7 +1215,7 @@ end ComputesStatistics
 /-- データセット X から、関数 F で、前処理の統計量 S を計算する。 -/
 abbrev ComputesStatistics (record : Record) (X : List (List ObservedValue)) (F : DeclaredStatisticsComputation) (S : List (List ObservedValue)) : Prop :=
   R0 record ∧ ComputesStatistics.recorded record.artifact
-  ∧ DigestMatches record ∧ ComputesStatistics.parsed record ∧ ComputesStatistics.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ ComputesStatistics.parsed record ∧ ComputesStatistics.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1243,7 +1248,7 @@ end Preprocesses
 /-- データセット X を、統計量 S を使い、関数 F で前処理し、データセット Y を得る（統計量を使わない前処理では、Sᵢ は空）。 -/
 abbrev Preprocesses (record : Record) (X S : List (List ObservedValue)) (F : DeclaredPreprocess) (Y : List (List ObservedValue)) : Prop :=
   R0 record ∧ Preprocesses.recorded record.artifact
-  ∧ DigestMatches record ∧ Preprocesses.parsed record ∧ Preprocesses.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Preprocesses.parsed record ∧ Preprocesses.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1291,7 +1296,7 @@ end Splits
 /-- データセット X を、関数 F で分割し、訓練データ Y₁ とテストデータ Y₂ を得る。 -/
 abbrev Splits (record : Record) (X : List (List ObservedValue)) (F : DeclaredSplit) (Y₁ Y₂ : List (List ObservedValue)) : Prop :=
   R0 record ∧ Splits.recorded record.artifact
-  ∧ DigestMatches record ∧ Splits.parsed record ∧ Splits.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Splits.parsed record ∧ Splits.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1355,7 +1360,7 @@ end InitializesModel
 /-- 関数 F でモデルを初期化し、モデル M を得る（重みを読む場合は、ファイル Z から）。 -/
 abbrev InitializesModel (record : Record) (F : DeclaredInitialize) (Z : List (Option ObservedFile)) (M : List ObservedValue) : Prop :=
   R0 record ∧ InitializesModel.recorded record.artifact
-  ∧ DigestMatches record ∧ InitializesModel.parsed record ∧ InitializesModel.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ InitializesModel.parsed record ∧ InitializesModel.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1402,7 +1407,7 @@ end Trains
 /-- モデル M を、データ D で、関数 F（設定値 θ）で学習し、モデル M′ を得る。 -/
 abbrev Trains (record : Record) (M : List ObservedValue) (D : List (List ObservedValue)) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) (M' : List ObservedValue) : Prop :=
   R0 record ∧ Trains.recorded record.artifact
-  ∧ DigestMatches record ∧ Trains.parsed record ∧ Trains.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Trains.parsed record ∧ Trains.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1449,7 +1454,7 @@ end SelectsModel
 /-- 試行の集まり Θ から、関数 F でモデルを選択し、モデル M を得る。 -/
 abbrev SelectsModel (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredSelection) (M : List ObservedValue) : Prop :=
   R0 record ∧ SelectsModel.recorded record.artifact
-  ∧ DigestMatches record ∧ SelectsModel.parsed record ∧ SelectsModel.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ SelectsModel.parsed record ∧ SelectsModel.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1485,7 +1490,7 @@ end CombinesModels
 /-- モデルの集まり Θ を、関数 F で統合し、モデル M を得る。 -/
 abbrev CombinesModels (record : Record) (Θ : List (List ObservedValue)) (F : DeclaredCombination) (M : List ObservedValue) : Prop :=
   R0 record ∧ CombinesModels.recorded record.artifact
-  ∧ DigestMatches record ∧ CombinesModels.parsed record ∧ CombinesModels.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ CombinesModels.parsed record ∧ CombinesModels.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1527,7 +1532,7 @@ end SavesAndLoadsModel
 /-- モデル M を、関数 F で保存し、読み込み、モデル M′ を得る。 -/
 abbrev SavesAndLoadsModel (record : Record) (M : ObservedValue) (F : DeclaredSaveLoad) (M' : ObservedValue) : Prop :=
   R0 record ∧ SavesAndLoadsModel.recorded record.artifact
-  ∧ DigestMatches record ∧ SavesAndLoadsModel.parsed record ∧ SavesAndLoadsModel.converted record
+  ∧ ArgumentsRead record F.save.name ∧ DigestMatches record ∧ SavesAndLoadsModel.parsed record ∧ SavesAndLoadsModel.converted record
   ∧ Specification.complete record F.save.specification ∧ Specification.codeAtLocation record F.save.specification
   ∧ Specification.typesCorrespond record F.save.specification ∧ Specification.rangesMatch record F.save.specification
   ∧ Specification.configurationInCode record F.save.specification ∧ Specification.callsInConfiguration record F.save.specification
@@ -1570,7 +1575,7 @@ end Infers
 /-- モデル M で、データ D を、関数 F で推論し、予測値 Ŷ を得る。 -/
 abbrev Infers (record : Record) (M : List ObservedValue) (D : List (List ObservedValue)) (F : DeclaredInference) (Yhat : List (List ObservedValue)) : Prop :=
   R0 record ∧ Infers.recorded record.artifact
-  ∧ DigestMatches record ∧ Infers.parsed record ∧ Infers.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Infers.parsed record ∧ Infers.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1691,7 +1696,7 @@ end CreatesPrompts
 /-- データ D から、関数 F で、プロンプト P を作る（どの i でも、データ Wᵢ はプロンプト Pᵢ を書く呼び出しに渡す）。 -/
 abbrev CreatesPrompts (record : Record) (D : List (List ObservedValue)) (W : List (List ObservedValue)) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
   R0 record ∧ CreatesPrompts.recorded record.artifact
-  ∧ DigestMatches record ∧ CreatesPrompts.parsed record ∧ CreatesPrompts.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ CreatesPrompts.parsed record ∧ CreatesPrompts.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1765,7 +1770,7 @@ end CallsLlm
 /-- プロンプト P を、関数 F で、LLM（モデル M、設定値 θ）に送り、レスポンス A を受け取る。 -/
 abbrev CallsLlm (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall) (M : String) (θ : DeclaredLlmSettings) (A : List ObservedValue) : Prop :=
   R0 record ∧ CallsLlm.recorded record.artifact ∧ CallsLlm.exchangesRecorded record.artifact ∧ CallsLlm.connectionsOnlyRelay record F
-  ∧ DigestMatches record ∧ CallsLlm.parsed record ∧ CallsLlm.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ CallsLlm.parsed record ∧ CallsLlm.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1810,7 +1815,7 @@ end ExtractsOutputs
 /-- LLM のレスポンス A から、関数 F で、出力 O を取り出す。 -/
 abbrev ExtractsOutputs (record : Record) (A : List ObservedValue) (F : DeclaredExtract) (O : List ObservedValue) : Prop :=
   R0 record ∧ ExtractsOutputs.recorded record.artifact
-  ∧ DigestMatches record ∧ ExtractsOutputs.parsed record ∧ ExtractsOutputs.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ ExtractsOutputs.parsed record ∧ ExtractsOutputs.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1849,7 +1854,7 @@ end Postprocesses
 /-- 出力 Ŷ（推論の予測値や、LLM から取り出した出力）を、データ D を使い、関数 F で後処理し、出力 O を得る（データを使わない後処理では、Dᵢ は空）。 -/
 abbrev Postprocesses (record : Record) (Yhat D : List (List ObservedValue)) (F : DeclaredPostprocess) (O : List (List ObservedValue)) : Prop :=
   R0 record ∧ Postprocesses.recorded record.artifact
-  ∧ DigestMatches record ∧ Postprocesses.parsed record ∧ Postprocesses.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Postprocesses.parsed record ∧ Postprocesses.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1905,7 +1910,7 @@ end ComputesMetric
 /-- 予測値 Ŷ と正解 Y から、関数 F で評価指標を計算し、値 V を得る。 -/
 abbrev ComputesMetric (record : Record) (Yhat Y : List ObservedValue) (F : DeclaredEvaluate) (V : List ObservedValue) : Prop :=
   R0 record ∧ ComputesMetric.recorded record.artifact ∧ ComputesMetric.valuesOutput record F V
-  ∧ DigestMatches record ∧ ComputesMetric.parsed record ∧ ComputesMetric.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ ComputesMetric.parsed record ∧ ComputesMetric.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1954,7 +1959,7 @@ end Aggregates
 /-- 評価指標の値の集まり V を、関数 F で集計し、集計値 G を得る。 -/
 abbrev Aggregates (record : Record) (V : List (List ObservedValue)) (F : DeclaredAggregate) (G : List ObservedValue) : Prop :=
   R0 record ∧ Aggregates.recorded record.artifact ∧ Aggregates.valueOutput record F G
-  ∧ DigestMatches record ∧ Aggregates.parsed record ∧ Aggregates.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ Aggregates.parsed record ∧ Aggregates.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
@@ -1990,7 +1995,7 @@ end EvaluatesStatistically
 /-- 評価指標の値の集まり V を、関数 F で統計的に評価し、結果 B を得る。 -/
 abbrev EvaluatesStatistically (record : Record) (V : List (List ObservedValue)) (F : DeclaredStatisticalEvaluation) (B : List ObservedValue) : Prop :=
   R0 record ∧ EvaluatesStatistically.recorded record.artifact
-  ∧ DigestMatches record ∧ EvaluatesStatistically.parsed record ∧ EvaluatesStatistically.converted record
+  ∧ ArgumentsRead record F.function.name ∧ DigestMatches record ∧ EvaluatesStatistically.parsed record ∧ EvaluatesStatistically.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification

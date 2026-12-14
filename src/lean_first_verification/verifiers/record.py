@@ -2,7 +2,7 @@
 
 値の取り方（記録の型の説明は、ML研究の信頼性条件の Record）:
 - 呼び出し（calls）は、OS の観測の記録の、実験コードの関数の呼び出し。関数の名前は「ファイルの名前.関数の名前」。
-  process は、呼び出しが起きたプロセス。order は、OS の観測の記録での、呼び出しの番号（始まった順）。
+  process は、呼び出しが起きたプロセス。order は、OS の観測の記録での、呼び出しの番号（始まった順）。argumentsRead は、OS の観測が引数を読めたか。
 - プロセス（processes）は、OS の観測の記録の、実験のプロセスと子孫のプロセス（スレッドは入らない）。起動と終了の時点は、それまでに始まった呼び出しの数。
   引数のうち、値が数、文字列、真偽、None のものは設定値（JSON の表記）。ほかは、渡された値（並びは要素に分ける）。
   戻り値も、並びは要素に分ける。（列の名前、値）の組の並びは、表や辞書の 1 行として分けない（項目の名前と、値の並びの SHA-256 を持つ）。
@@ -342,7 +342,7 @@ class Builder:
             result.append({"function": name, "settings": settings, "numericSettings": numeric, "arguments": passed, "returned": returned,
                            "raised": bool(call.get("raised")), "reads": [self.file_value(path) for path in reads],
                            "writes": [self.file_value(path) for path in writes], "seed": None, "generator": None,
-                           "process": call["process"], "order": len(result)})
+                           "process": call["process"], "order": len(result), "argumentsRead": call.get("arguments") is not None})
         made: dict[int, tuple[int, str]] = {}  # 乱数生成器のアドレス → （作ったときのシード、型の名前）
         for call, original in zip(result, trace["calls"] or []):
             arguments = original.get("arguments") or {}

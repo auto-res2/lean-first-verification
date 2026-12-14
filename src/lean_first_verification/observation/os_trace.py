@@ -1,7 +1,7 @@
 """OS の観測。実験のプロセスを、子として起動し、決めたファイルへの書き込みと読み込み、外への接続を、外から見る。
 
 見張り役（このプログラム）は、OS の機能（ptrace）で、相手が OS に頼みごと（ファイルを開く、書く、名前を変える、消す、接続する）をするたびに、相手を止める。
-決めたファイルへの操作なら、止まっている間に、相手のメモリから、Python の呼び出しの並びを読む（py-spy）。見たものは、見張り役が書く。
+決めたファイルへの操作なら、その操作をした関数（実行中の、一番内側の実験コードの呼び出し）を、一緒に記録する。見たものは、見張り役が書く。
 見るファイルは、ファイルでも、フォルダ（その下のすべてのファイル）でもよい。--watch は書き込み、--watch-read は読み込みを見る。
 読み込みは、開いてから閉じるまでに読んだバイト数と、閉じる時点のファイルの大きさを、開いた関数と一緒に記録する（中身をすべて読んだかが分かる）。
 接続（connect と、相手を付けた sendto）は、IPv4 と IPv6 のものを、すべて記録する（中継を通さない通信を見つけるため）。
@@ -73,6 +73,10 @@ PERF_MAP = re.compile(r"^/tmp/perf-\d+\.map$")
 SPY = Path(sys.executable).parent / "py-spy"
 STEP_LIMIT = 2000  # 関数の枠が、いまの枠になるまでに進める命令の数の上限（3.12 と 3.13 では、30 ほど）
 VALUE_LIMIT = 100_000  # 1 つの値の中で読む、並びの要素の数の上限
+# 3.12 と 3.13 の、関数の枠（_PyInterpreterFrame）と関数のコード（PyCodeObject）の中の位置。枠の先頭はコード、引数の値の場所は 72 バイト目から並ぶ。
+# コードの 48 バイト目から co_flags、co_argcount、co_posonlyargcount、co_kwonlyargcount（4 バイトずつ）、96 バイト目が co_localsplusnames、128 バイト目が co_qualname
+FRAME_ARGUMENTS, CODE_COUNTS, CODE_NAMES, CODE_QUALIFIED_NAME = 72, 48, 96, 128
+VARIABLE_ARGUMENTS, VARIABLE_KEYWORDS = 0x04, 0x08  # co_flags の、*args と **kwargs の印
 
 
 class X86Registers(ctypes.Structure):
@@ -248,6 +252,19 @@ def spy_top_frame(thread: int, process: int) -> tuple[str, list[tuple[str, int]]
     return None
 
 
+def argument_names(thread: int, code: int, qualified_name: str) -> list[str] | None:
+    """関数のコード（3.12 と 3.13）の、引数の名前（*args と **kwargs を含む、並びの順）。コードの関数の名前が qualified_name でなければ None。"""
+    try:
+        if (python_object(thread, read_word(thread, code + CODE_QUALIFIED_NAME), True) or {}).get("value") != qualified_name:
+            return None
+        flags, count, _, keyword_only = struct.unpack("4i", read_bytes(thread, code + CODE_COUNTS, 16))
+        count += keyword_only + bool(flags & VARIABLE_ARGUMENTS) + bool(flags & VARIABLE_KEYWORDS)
+        names = [item.get("value") for item in python_object(thread, read_word(thread, code + CODE_NAMES), True)["items"][:count]]
+        return names if len(names) == count and all(isinstance(name, str) for name in names) else None
+    except (OSError, struct.error, KeyError, TypeError):
+        return None
+
+
 def python_minor(thread: int) -> int | None:
     """相手の Python の版（3.<minor>）。読み込んだ Python の本体のファイルの名前から取る。free-threaded の版は None。"""
     found = re.search(r"python3\.(\d+)(t?)\b", Path(f"/proc/{thread}/maps").read_text())
@@ -384,8 +401,7 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
     reading, in_read, processes = {}, {}, {}
     # 関数の呼び出し。プロセス → 印の場所 → 関数（入口と、戻る所）。プロセス → 書きかけの行。プロセス → いまの枠を指す欄。スレッド → 呼び出し中の記録の番号
     entries, returns, map_rest, learned, open_calls, postponed, minors, calls, maps_seen = {}, {}, {}, {}, {}, {}, {}, [], set()
-    # (プロセス, 入口の場所) → 引数の名前（最初の呼び出しで、py-spy で読む）。プロセス → 関数の枠の中の、引数の値の場所が並ぶ所の位置
-    parameters, argument_offsets, unrecognized = {}, {}, set()
+    unrecognized = set()
     # プロセス → 親、起動と終了の時点（それまでに始まった呼び出しの数）。スレッドは入れない
     observed = {root: {"process": root, "parent": None, "started": 0, "ended": None}}
 
@@ -442,26 +458,19 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
                     "eventsBefore": len(events), "parent": (open_calls.get(thread) or [None])[-1]}
             if process not in minors:
                 minors[process] = python_minor(thread)
-            contents, names = minors[process] in (12, 13), parameters.get((process, place))
-            # 枠の並び方を知っている版（3.12、3.13）だけ
-            if contents and names is not None and (not names or process in argument_offsets):
-                # 2 回目からは、py-spy を使わず、関数の枠から、引数の値の場所を、じかに読む（呼ぶ側が、呼ぶ前に並べてある）
-                addresses = struct.unpack(f"{len(names)}Q", read_bytes(thread, frame + argument_offsets[process], 8 * len(names))) if names else ()
-                call["arguments"] = {name: python_object(thread, address, contents) for name, address in zip(names, addresses)}
+            contents = minors[process] in (12, 13)
+            if contents:
+                # 枠の並び方を知っている版（3.12、3.13）は、引数の名前を関数のコードから、値の場所を関数の枠から、じかに読む（呼ぶ側が、呼ぶ前に並べてある）。
+                # py-spy を使わないので、ほかのプロセスのメモリを読むことを制限した計算機（Yama）でも、子のプロセスの引数が読める
+                names = argument_names(thread, read_word(thread, frame), qualified_name)
+                if names is not None:
+                    addresses = struct.unpack(f"{len(names)}Q", read_bytes(thread, frame + FRAME_ARGUMENTS, 8 * len(names))) if names else ()
+                    call["arguments"] = {name: python_object(thread, address, contents) for name, address in zip(names, addresses)}
             elif step_until_current(thread, thread_state, frame, learned, process, postponed):
                 top = spy_top_frame(thread, process)
                 # py-spy は、関数の名前を、クラスや外の関数の名前を付けて返す（版によっては、付けない）
                 if top is not None and top[0] in (qualified_name, qualified_name.split(".")[-1]):
                     call["arguments"] = {name: python_object(thread, address, contents) for name, address in top[1]}
-                    parameters[(process, place)] = [name for name, _ in top[1]]
-                    addresses = [address for _, address in top[1]]
-                    # 引数の値の場所が、py-spy の順に並ぶ所を、関数の枠の中に探す（3.12 と 3.13 では、枠の先頭から 72 バイト目）
-                    if addresses and process not in argument_offsets:
-                        block = read_bytes(thread, frame, 512 + 8 * len(addresses))
-                        packed = struct.pack(f"{len(addresses)}Q", *addresses)
-                        offset = next((offset for offset in range(0, 512, 8) if block[offset:offset + len(packed)] == packed), None)
-                        if offset is not None:
-                            argument_offsets[process] = offset
             calls.append(call)
             open_calls.setdefault(thread, []).append(len(calls) - 1)
             return True
@@ -481,17 +490,22 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
             return True
         return False
 
-    def record(operation: str, path: str | None, thread: int, stack: list[dict] | None = None, **extra) -> None:
-        stack = python_stack(thread) if stack is None else stack
-        # 書いた（開いた、読んだ、接続した）関数は、実験コードの中の、一番内側の呼び出し
-        own = [frame for frame in stack if os.path.realpath(os.path.join(start, frame["file"])).startswith(tuple(code_paths))]
-        writer = f"{Path(own[0]['file']).stem}.{own[0]['function']}" if own else None
+    def writer_of(thread: int) -> str | None:
+        """書いた（開いた、読んだ、接続した）関数。実験コードの中の、一番内側の呼び出し。"""
+        # 呼び出しを観測しているプロセス（3.12 以降）では、そのスレッドで実行中の呼び出しから決める（py-spy を使わない）
+        if process_of(thread) in maps_seen:
+            stack = open_calls.get(thread)
+            return calls[stack[-1]]["function"] if stack else None
+        own = [frame for frame in python_stack(thread) if os.path.realpath(os.path.join(start, frame["file"])).startswith(tuple(code_paths))]
+        return f"{Path(own[0]['file']).stem}.{own[0]['function']}" if own else None
+
+    def record(operation: str, path: str | None, thread: int, writer: str | None, **extra) -> None:
         events.append({"operation": operation, "path": None if path is None else os.path.relpath(path, start), "process": process_of(thread),
-                       "thread": thread, "writer": writer, "stack": stack[:12]} | extra)
+                       "thread": thread, "writer": writer} | extra)
 
     def finish_read(key: tuple[int, int], size: int) -> None:
         opened = reading.pop(key)
-        record("read", opened["path"], opened["thread"], opened["stack"], bytesRead=opened["bytes"], size=size)
+        record("read", opened["path"], opened["thread"], opened["writer"], bytesRead=opened["bytes"], size=size)
 
     while True:
         try:
@@ -516,22 +530,22 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
                     path = path_from(thread, directory, address)
                     # フォルダを開く（中のファイルの名前を読む）ことは、読み込みに数えない
                     if matches(path, watched if writing else watched_reads) and (writing or not os.path.isdir(path)):
-                        pending[thread] = ("open" if writing else "read", path, python_stack(thread))
+                        pending[thread] = ("open" if writing else "read", path, writer_of(thread))
             elif name in ("write", "pwrite64", "writev", "pwritev", "pwritev2", "ftruncate"):
                 path = link(f"/proc/{thread}/fd/{arguments[0]}")
                 if name == "write" and PERF_MAP.match(path):
                     place_breakpoints(thread, read_bytes(thread, arguments[1], arguments[2]))
                 elif matches(path, watched):
-                    record("truncate" if name == "ftruncate" else "write", path, thread)
+                    record("truncate" if name == "ftruncate" else "write", path, thread, writer_of(thread))
             elif name in ("rename", "renameat", "renameat2"):
                 pairs = [(None, arguments[0]), (None, arguments[1])] if name == "rename" else [(arguments[0], arguments[1]), (arguments[2], arguments[3])]
                 for path in [path_from(thread, directory, address) for directory, address in pairs]:
                     if matches(path, watched):
-                        record("rename", path, thread)
+                        record("rename", path, thread, writer_of(thread))
             elif name in ("unlink", "unlinkat", "truncate"):
                 path = path_from(thread, *((arguments[0], arguments[1]) if name == "unlinkat" else (None, arguments[0])))
                 if matches(path, watched):
-                    record("truncate" if name == "truncate" else "unlink", path, thread)
+                    record("truncate" if name == "truncate" else "unlink", path, thread, writer_of(thread))
             elif name in ("read", "pread64", "readv", "preadv", "preadv2"):
                 key = (process_of(thread), arguments[0])
                 if key in reading:
@@ -546,17 +560,17 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
                 address, length = (arguments[1], arguments[2]) if name == "connect" else (arguments[4], arguments[5])
                 peer = socket_address(thread, address, length) if address else None
                 if peer is not None:
-                    record("connect", None, thread, address=peer[0], port=peer[1])
+                    record("connect", None, thread, writer_of(thread), address=peer[0], port=peer[1])
             elif kind == "exit" and thread in in_read:
                 key = in_read.pop(thread)
                 if value > 0 and key in reading:
                     reading[key]["bytes"] += value
             elif kind == "exit" and thread in pending:
-                operation, path, stack = pending.pop(thread)
+                operation, path, writer = pending.pop(thread)
                 if value >= 0 and operation == "read":
-                    reading[(process_of(thread), value)] = {"path": path, "thread": thread, "stack": stack, "bytes": 0}
+                    reading[(process_of(thread), value)] = {"path": path, "thread": thread, "writer": writer, "bytes": 0}
                 elif value >= 0:
-                    record(operation, path, thread, stack)
+                    record(operation, path, thread, writer)
         elif stop == signal.SIGTRAP and not status >> 16 and on_breakpoint(thread):
             deliver = postponed.pop(thread, 0)
         elif stop == signal.SIGTRAP and status >> 16:

@@ -99,6 +99,7 @@ def call_functions():
 
 def answer(problem, go):
     build_prompt([problem], "{count}", problem)
+    Path(f"results/answer{problem}.json").write_text("{}")
     go.wait()
 
 

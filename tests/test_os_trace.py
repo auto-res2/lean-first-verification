@@ -94,7 +94,7 @@ def test_calls_are_recorded_with_arguments_and_returned_values(tmp_path):
 
 
 def test_child_processes_are_recorded_with_their_parent_and_lifetime(tmp_path):
-    record = traced(tmp_path, "solve_in_child_processes")
+    record = traced(tmp_path, "solve_in_child_processes", watch=("results",))
     root, *others = record["processes"]
     # 実験コードの関数を呼んだ子だけ（multiprocessing の見張りのプロセスなど、呼び出しの無い子もある）
     children = [process for process in others if any(call["process"] == process["process"] for call in record["calls"])]
@@ -102,6 +102,10 @@ def test_child_processes_are_recorded_with_their_parent_and_lifetime(tmp_path):
     for problem, child in zip((1, 2), children):
         own = [call for call in record["calls"] if call["process"] == child["process"]]
         assert [call["function"] for call in own] == ["experiment.answer", "experiment.build_prompt"]
+        # py-spy を使わずに読むので、ほかのプロセスのメモリを読むことを制限した計算機でも、子の引数と、子が書いたファイルの関数が取れる
+        assert plain(own[1]["arguments"]["count"]) == problem
+        assert [(event["writer"], event["process"]) for event in record["events"] if event["path"] == f"results/answer{problem}.json"] == \
+            [("experiment.answer", child["process"])] * 2
         written = next(index for index, call in enumerate(record["calls"])
                        if call["function"] == "experiment.write_metrics" and plain(call["arguments"]["value"]) == problem)
         assert record["calls"][written]["process"] == root["process"]
