@@ -34,7 +34,8 @@ libc.prctl.argtypes = [ctypes.c_int] + [ctypes.c_ulong] * 4
 
 PTRACE_TRACEME, PTRACE_SYSCALL, PTRACE_SETOPTIONS, PTRACE_GET_SYSCALL_INFO = 0, 24, 0x4200, 0x420E
 PTRACE_SINGLESTEP, PTRACE_GETREGS, PTRACE_SETREGS, PTRACE_GETREGSET, PTRACE_SETREGSET = 9, 12, 13, 0x4204, 0x4205
-PTRACE_EVENT_EXEC, PTRACE_EVENT_EXIT = 4, 6
+PTRACE_EVENT_FORK, PTRACE_EVENT_VFORK, PTRACE_EVENT_CLONE, PTRACE_EVENT_EXEC, PTRACE_EVENT_EXIT = 1, 2, 3, 4, 6
+PTRACE_GETEVENTMSG = 0x4201
 # 頼みごとの停止を見分ける印、スレッドと子プロセスを追う、終わる直前に止める、見張り役が終わったら相手も終わらせる
 OPTIONS = 0x1 | 0x2 | 0x4 | 0x8 | 0x10 | 0x40 | 0x100000
 WAIT_ALL = 0x40000000
@@ -385,6 +386,8 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
     entries, returns, map_rest, learned, open_calls, postponed, minors, calls, maps_seen = {}, {}, {}, {}, {}, {}, {}, [], set()
     # (プロセス, 入口の場所) → 引数の名前（最初の呼び出しで、py-spy で読む）。プロセス → 関数の枠の中の、引数の値の場所が並ぶ所の位置
     parameters, argument_offsets, unrecognized = {}, {}, set()
+    # プロセス → 親、起動と終了の時点（それまでに始まった呼び出しの数）。スレッドは入れない
+    observed = {root: {"process": root, "parent": None, "started": 0, "ended": None}}
 
     def process_of(thread: int) -> int:
         if thread not in processes:
@@ -496,6 +499,8 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
         except ChildProcessError:
             break
         if os.WIFEXITED(status) or os.WIFSIGNALED(status):
+            if thread in observed:
+                observed[thread]["ended"] = len(calls)
             if thread == root:
                 result = {"exitStatus": os.WEXITSTATUS(status) if os.WIFEXITED(status) else -os.WTERMSIG(status), "maxMemoryKibibytes": high_water}
                 break
@@ -558,6 +563,12 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
             # スレッドや子プロセスを作った、プログラムを入れ替えた、終わろうとしている、という知らせ。入れ替えたプロセスには、印は無い
             if status >> 16 == PTRACE_EVENT_EXEC:
                 entries[process_of(thread)], returns[process_of(thread)] = {}, {}
+            elif status >> 16 in (PTRACE_EVENT_FORK, PTRACE_EVENT_VFORK, PTRACE_EVENT_CLONE):
+                # 作った側が止まっている間に数えるので、作った直後の親の呼び出しも、起動より後になる
+                created = ctypes.c_ulong()
+                libc.ptrace(PTRACE_GETEVENTMSG, thread, None, ctypes.byref(created))
+                if process_of(created.value) == created.value:
+                    observed[created.value] = {"process": created.value, "parent": process_of(thread), "started": len(calls), "ended": None}
             elif status >> 16 == PTRACE_EVENT_EXIT and thread == root:
                 # 最大のメモリは、メモリをまだ持っている、終わる直前に読む。終わった後の ru_maxrss は、CPU ごとにためた数え
                 # （64 KiB のページで、CPU 1 つあたり最大 18 MiB ほど）を足さない値で、CPU の多い計算機では小さく出る（0 にもなる）
@@ -575,7 +586,9 @@ def trace(command: list[str], environment: dict, watched: set[str], code_paths: 
     for process in maps_seen:
         Path(f"/tmp/perf-{process}.map").unlink(missing_ok=True)
     # Python が一覧を書かなかった（3.11 以前など）なら、呼び出しは見ていないので、None
-    return result | {"events": events, "calls": calls if maps_seen else None, "unrecognizedTrampolines": sorted(unrecognized)}
+    # 終わる前に観測を終えたプロセスは、観測を終えた時点を終了とする
+    processes_seen = [entry | {"ended": len(calls) if entry["ended"] is None else entry["ended"]} for entry in observed.values()]
+    return result | {"events": events, "calls": calls if maps_seen else None, "processes": processes_seen, "unrecognizedTrampolines": sorted(unrecognized)}
 
 
 if __name__ == "__main__":

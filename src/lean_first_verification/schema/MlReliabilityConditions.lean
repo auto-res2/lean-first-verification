@@ -888,6 +888,9 @@ abbrev FromEarlierInSeries (record : Record) (f : String) (X : List ObservedValu
 abbrev CallsWithinSeriesLimit (record : Record) (f : String) (n : Option ℕ) : Prop :=
   ∀ m ∈ n.toList, ∀ s ∈ record.series, (s.filter (·.function == f)).length ≤ m
 
+/-- コードの条件（Lean）：関数 F のどの呼び出しも、どれかの系列に入っている。 -/
+abbrev CallsInSeries (record : Record) (f : String) : Prop := ∀ c ∈ record.callsOf f, ∃ s ∈ record.series, c ∈ s
+
 /-! ## commit の条件（R0） -/
 
 namespace R0
@@ -1175,7 +1178,8 @@ abbrev InteractsWithEnvironment (record : Record) (E : List ObservedValue) (X : 
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
-  ∧ InteractsWithEnvironment.functionMatches record F ∧ InteractsWithEnvironment.callMaps record E X F Y
+  ∧ InteractsWithEnvironment.functionMatches record F ∧ CallsInSeries record F.function.name
+  ∧ InteractsWithEnvironment.callMaps record E X F Y
   ∧ FromEarlierInSeries record F.function.name X.flatten
   ∧ InteractsWithEnvironment.oneEnvironmentPerSeries record E F ∧ InteractsWithEnvironment.oneSeriesPerEnvironment record E F
   ∧ InteractsWithEnvironment.inputsInRanges record F ∧ InteractsWithEnvironment.observedFieldsOnly F Y
@@ -1693,7 +1697,7 @@ abbrev CreatesPrompts (record : Record) (D : List (List ObservedValue)) (W : Lis
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
-  ∧ CreatesPrompts.writesMatch record F ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
+  ∧ CreatesPrompts.writesMatch record F ∧ CallsInSeries record F.function.name ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
   ∧ CreatesPrompts.callsMap record D F P ∧ CreatesPrompts.requiredDataPassed record W F P ∧ CreatesPrompts.onlyOwnRequiredData record W F P
   ∧ CreatesPrompts.templateApplied record D F P
 
@@ -1768,7 +1772,7 @@ abbrev CallsLlm (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall)
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
   ∧ CallsLlm.responseWritesMatch record F ∧ CallsLlm.requestsMatch record F θ ∧ CallsLlm.promptReadsMatch record F
-  ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
+  ∧ CallsInSeries record F.function.name ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
   ∧ CallsLlm.requestPromptsMatch record P F ∧ CallsLlm.writtenResponsesMatchRelay record F ∧ CallsLlm.callsMap record P F A
   ∧ FromEarlierInSeries record F.function.name P
   ∧ CallsLlm.modelMatches record F M ∧ CallsLlm.samplingMatches record F θ ∧ CallsLlm.sentToStartedServer record F
@@ -1813,7 +1817,7 @@ abbrev ExtractsOutputs (record : Record) (A : List ObservedValue) (F : DeclaredE
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
   ∧ ExtractsOutputs.outputWritesMatch record F ∧ ExtractsOutputs.responseReadsMatch record F
-  ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
+  ∧ CallsInSeries record F.function.name ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
   ∧ ExtractsOutputs.callsMap record A F O ∧ FromEarlierInSeries record F.function.name A
   ∧ ExtractsOutputs.fromInputs record F O ∧ ExtractsOutputs.outputCountMatches F O
 
@@ -1851,7 +1855,7 @@ abbrev Postprocesses (record : Record) (Yhat D : List (List ObservedValue)) (F :
   ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
   ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
   ∧ Specification.judgedSame record F.function.specification
-  ∧ Postprocesses.callCountMatches record F ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
+  ∧ Postprocesses.callCountMatches record F ∧ CallsInSeries record F.function.name ∧ CallsWithinSeriesLimit record F.function.name F.perSeriesLimit
   ∧ Postprocesses.functionMatches record F
   ∧ Postprocesses.callMaps record Yhat D F O ∧ FromEarlierInSeries record F.function.name (Yhat ++ D).flatten
   ∧ Postprocesses.onlyOutputs record Yhat D F

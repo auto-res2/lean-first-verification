@@ -85,6 +85,7 @@ ML 研究でよく取る工程について、宣言するものと、検証す�
 |---|---|---|---|
 | 入力と出力の条件 | 関数 F に渡された X の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである | Lean | `FromEarlierInSeries` |
 | コードの条件 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
+| 〃 | 関数 F のどの呼び出しも、どれかの系列に入っている | Lean | `CallsInSeries` |
 
 ### agent がその場所の中身を閲覧していない（R の中で使う補助）
 
@@ -272,6 +273,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `InteractsWithEnvironment.functionMatches` |
+| 〃 | 関数 F のどの呼び出しも、どれかの系列に入っている | Lean | `CallsInSeries` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が環境 E のどれかと入力 Xᵢ、戻り値が観測 Yᵢ のものがある | Lean | `InteractsWithEnvironment.callMaps` |
 | 〃 | 関数 F に渡された入力 X の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである | Lean | `FromEarlierInSeries` |
 | 〃 | どの系列でも、関数 F の呼び出しが受け取った環境は 1 つだけである | Lean | `InteractsWithEnvironment.oneEnvironmentPerSeries` |
@@ -676,6 +678,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡されたプロンプトの書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `CreatesPrompts.writesMatch` |
+| 〃 | 関数 F のどの呼び出しも、どれかの系列に入っている | Lean | `CallsInSeries` |
 | 〃 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだデータが Dᵢ、書き込んだプロンプトが Pᵢ のものがある | Lean | `CreatesPrompts.callsMap` |
 | 〃 | どの i でも、データ Wᵢ は、プロンプト Pᵢ を書いた関数 F の呼び出しに渡されている | Lean | `CreatesPrompts.requiredDataPassed` |
@@ -715,6 +718,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | Lean に渡されたレスポンスの書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `CallsLlm.responseWritesMatch` |
 | 〃 | Lean に渡されたリクエストの送り先と設定（モデルの名前、出力の上限）は、すべてのリクエストで、宣言と一致する | Lean | `CallsLlm.requestsMatch` |
 | 〃 | Lean に渡されたプロンプトの読み込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `CallsLlm.promptReadsMatch` |
+| 〃 | 関数 F のどの呼び出しも、どれかの系列に入っている | Lean | `CallsInSeries` |
 | 〃 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
 | 入力と出力の条件 | 関数 F のリクエストのプロンプトはすべてプロンプト P と一致する（並びは問わない） | Lean | `CallsLlm.requestPromptsMatch` |
 | 〃 | 関数 F が書き込んだレスポンスは、すべて中継が記録したレスポンスと一致する（並びは問わない） | Lean | `CallsLlm.writtenResponsesMatchRelay` |
@@ -756,6 +760,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された出力の書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `ExtractsOutputs.outputWritesMatch` |
 | 〃 | Lean に渡されたレスポンスの読み込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `ExtractsOutputs.responseReadsMatch` |
+| 〃 | 関数 F のどの呼び出しも、どれかの系列に入っている | Lean | `CallsInSeries` |
 | 〃 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだレスポンスが Aᵢ、書き込んだ出力が Oᵢ のものがある | Lean | `ExtractsOutputs.callsMap` |
 | 〃 | 関数 F に渡されたレスポンス A の値は、どれも同じ系列でそれより前に始まった呼び出しが返したか書いたものである | Lean | `FromEarlierInSeries` |
@@ -790,6 +795,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された後処理の呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `Postprocesses.callCountMatches` |
+| 〃 | 関数 F のどの呼び出しも、どれかの系列に入っている | Lean | `CallsInSeries` |
 | 〃 | どの系列でも、関数 F の呼び出しの数は宣言した上限以下である（上限を宣言した場合） | Lean | `CallsWithinSeriesLimit` |
 | 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `Postprocesses.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が出力 Ŷᵢ とデータ Dᵢ、戻り値が出力 Oᵢ のものがある | Lean | `Postprocesses.callMaps` |

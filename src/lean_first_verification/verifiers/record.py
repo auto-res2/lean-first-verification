@@ -3,6 +3,7 @@
 値の取り方（記録の型の説明は、ML研究の信頼性条件の Record）:
 - 呼び出し（calls）は、OS の観測の記録の、実験コードの関数の呼び出し。関数の名前は「ファイルの名前.関数の名前」。
   process は、呼び出しが起きたプロセス。order は、OS の観測の記録での、呼び出しの番号（始まった順）。
+- プロセス（processes）は、OS の観測の記録の、実験のプロセスと子孫のプロセス（スレッドは入らない）。起動と終了の時点は、それまでに始まった呼び出しの数。
   引数のうち、値が数、文字列、真偽、None のものは設定値（JSON の表記）。ほかは、渡された値（並びは要素に分ける）。
   戻り値も、並びは要素に分ける。（列の名前、値）の組の並びは、表や辞書の 1 行として分けない（項目の名前と、値の並びの SHA-256 を持つ）。
   読んだファイル（中身をすべて読んだもの）と書いたファイルは、その呼び出しの間に、その関数が読み書きしたもの。
@@ -281,8 +282,7 @@ class Builder:
             "datasetDownloads": [{key: entry[key] for key, _ in STRUCTURES["ObservedDatasetFile"]} for entry in prepared],
             "modelDownloads": [{"location": server["model"]["location"], "checksum": server["model"]["checksum"]}] if server else [],
             "calls": calls,
-            # OS の観測がプロセスの親子と起動・終了を書くまでは空（系列は、記録の呼び出し全体の 1 つ）
-            "processes": [],
+            "processes": trace["processes"],
             "folderOperations": self.folder_operations(events),
             "fileWriters": self.file_writers(events),
             "connections": sorted({(event["address"], event["port"]) for event in events if event["operation"] == "connect"}),

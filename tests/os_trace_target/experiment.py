@@ -97,6 +97,24 @@ def call_functions():
     thread.join()
 
 
+def answer(problem, go):
+    build_prompt([problem], "{count}", problem)
+    go.wait()
+
+
+def solve_in_child_processes():
+    # 1 問ずつ、spawn で起動した子のプロセスで解き、子が動いている間に、親も呼び出す（子は、親の呼び出しが終わるまで待つ）
+    import multiprocessing
+    context = multiprocessing.get_context("spawn")
+    for problem in (1, 2):
+        go = context.Event()
+        child = context.Process(target=answer, args=(problem, go))
+        child.start()
+        write_metrics(problem)
+        go.set()
+        child.join()
+
+
 def main():
     RESULTS.parent.mkdir(exist_ok=True)
     write_metrics(0.9577)
@@ -104,4 +122,6 @@ def main():
         globals()[step]()
 
 
-main()
+# spawn の子のプロセスは、このファイルを読み込み直すので、そのときは動かさない
+if __name__ == "__main__":
+    main()
