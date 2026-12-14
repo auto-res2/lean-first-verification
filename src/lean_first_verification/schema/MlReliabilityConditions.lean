@@ -565,6 +565,12 @@ structure DeclaredExtract where
   outputCount : DeclaredCount
   deriving DecidableEq, Inhabited
 
+/-- 出力の後処理について宣言する値。callCount は、呼び出しの数。 -/
+structure DeclaredPostprocess where
+  function : DeclaredFunction
+  callCount : DeclaredCount
+  deriving DecidableEq, Inhabited
+
 /-- 環境との相互作用について宣言する値。callLimit は、環境ごとの呼び出しの上限。inputRanges は、入力の項目の名前と範囲（下限、上限）。
 observedFields は、観測の項目。seed と generator は、シードと乱数生成器の名前（乱数を使わなければ none）。 -/
 structure DeclaredInteraction where
@@ -1745,6 +1751,41 @@ abbrev ExtractsOutputs (record : Record) (A : List ObservedValue) (F : DeclaredE
   ∧ Specification.judgedSame record F.function.specification
   ∧ ExtractsOutputs.outputWritesMatch record F ∧ ExtractsOutputs.responseReadsMatch record F
   ∧ ExtractsOutputs.callsMap record A F O ∧ ExtractsOutputs.fromInputs record F O ∧ ExtractsOutputs.outputCountMatches F O
+
+/-! ## 出力の後処理 -/
+
+/-! ### 信頼性条件の定義 -/
+namespace Postprocesses
+/-- artifact への記録条件（公理）：実験のプロセスの後処理の値（関数の名前、引数、渡された出力、返した出力）は、OS レベルで観測され、artifact に記録される。 -/
+opaque recorded (artifact : Artifact) : Prop
+/-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む。 -/
+abbrev parsed (record : Record) : Prop := ParsedFromArtifact record.artifact record.calls
+/-- artifact からの読み取り条件（公理）：AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される。 -/
+abbrev converted (record : Record) : Prop := ConvertedMechanically record.calls
+/-- コードの条件（Lean）：Lean に渡された後処理の呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である）。 -/
+abbrev callCountMatches (record : Record) (F : DeclaredPostprocess) : Prop := F.callCount.admits (record.callsOf F.function.name).length = true
+/-- コードの条件（Lean）：Lean に渡された関数の名前と引数は、宣言と一致する。 -/
+abbrev functionMatches (record : Record) (F : DeclaredPostprocess) : Prop := F.function.settingsMatch record
+/-- 入力と出力の条件（Lean）：どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が出力 Ŷᵢ、戻り値が出力 Oᵢ のものがある。 -/
+abbrev callMaps (record : Record) (Yhat : List (List ObservedValue)) (F : DeclaredPostprocess) (O : List (List ObservedValue)) : Prop :=
+  Yhat.length = O.length ∧ ∀ p ∈ Yhat.zip O, ∃ c ∈ record.callsOf F.function.name, (∀ y ∈ p.1, y ∈ c.inputs) ∧ c.returned = p.2
+/-- リーク防止の条件（Lean）：Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたものは、どれか 1 つの出力 Ŷᵢ だけである。 -/
+abbrev onlyOutputs (record : Record) (Yhat : List (List ObservedValue)) (F : DeclaredPostprocess) : Prop :=
+  ∀ c ∈ record.callsOf F.function.name, ∃ ys ∈ Yhat, ∀ d ∈ c.inputs, d ∈ ys
+end Postprocesses
+
+/-! ### 定義 -/
+/-- 出力 Ŷ（推論の予測値や、LLM から取り出した出力）を、関数 F で後処理し、出力 O を得る。 -/
+abbrev Postprocesses (record : Record) (Yhat : List (List ObservedValue)) (F : DeclaredPostprocess) (O : List (List ObservedValue)) : Prop :=
+  R0 record ∧ Postprocesses.recorded record.artifact
+  ∧ DigestMatches record ∧ Postprocesses.parsed record ∧ Postprocesses.converted record
+  ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
+  ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
+  ∧ Specification.configurationInCode record F.function.specification ∧ Specification.callsInConfiguration record F.function.specification
+  ∧ Specification.failuresReported record F.function.specification ∧ Specification.sideEffectsDeclared record F.function.specification
+  ∧ Specification.judgedSame record F.function.specification
+  ∧ Postprocesses.callCountMatches record F ∧ Postprocesses.functionMatches record F
+  ∧ Postprocesses.callMaps record Yhat F O ∧ Postprocesses.onlyOutputs record Yhat F
 
 /-! ## 評価指標の計算 -/
 
