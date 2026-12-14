@@ -42,7 +42,8 @@ def run(mode: str) -> None:
     commit = declarations.declared_commit()
     subprocess.run(["git", "worktree", "add", "--detach", str(EXECUTION), commit], check=True)
     # submodule は、commit が指すものを取り出す（取得元は .gitmodules。計算機の上のパスも受け付ける）。違う commit なら、下の --dirty に出る
-    subprocess.run(["git", "-C", str(EXECUTION), "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive"], check=True)
+    # submodule の中の submodule は取り出さない（取り出せない取得元を持つものがある）。要るものは、実験リポジトリの submodule に並べる
+    subprocess.run(["git", "-C", str(EXECUTION), "-c", "protocol.file.allow=always", "submodule", "update", "--init"], check=True)
     subprocess.run([sys.executable, "-m", "lean_first_verification", "execute", mode], cwd=EXECUTION, check=True)
     shutil.rmtree(RUN_OUTPUT, ignore_errors=True)
     shutil.copytree(EXECUTION / RUN_OUTPUT, RUN_OUTPUT)
@@ -407,9 +408,10 @@ def execute(mode: str) -> None:
     _write("literature.json", _fetch_literature(config.get("literature", [])))
     subprocess.run(config["setup_command"], check=True)
 
-    # 並列数は、スレッドの数を決める環境変数と、使える GPU の指定で渡す
+    # 並列数は、スレッドの数を決める環境変数と、使える GPU の指定で渡す。mode（本番か試運転か）は RUN_MODE で渡す
+    # （データを実験コードが作るときに、試運転では本番の問題を使わないため）
     parallelism = config["parallelism"]
-    variables = _parallelism_variables(parallelism)
+    variables = _parallelism_variables(parallelism) | {"RUN_MODE": mode}
     environment = os.environ | variables
     server = config.get("inference_server")
     if server:

@@ -13,6 +13,8 @@
 
 1. 宣言の `declaredCommit` から、commit を読む。
 2. `git worktree add --detach execution <commit>` で取り出す。
+   - submodule は、`git submodule update --init` で、commit が指すものを取り出す。取得元は `.gitmodules`（計算機の上のパスも受け付ける）。
+   - submodule の中の submodule は、取り出さない。要るものは、実験リポジトリの submodule に並べる。
 3. 取り出した中で、`execute <mode>` を動かす。
 4. `execution/run-output/` を、`run-output/` に写す。
 5. `repository_commit.json` を書く。取り出した中身の commit（`git describe --dirty`）。取り出した後に書き換えたファイルがあれば、`-dirty` が付く。
@@ -35,6 +37,7 @@
      - 記録は、上と同じ項目と、正解だけにある行（20 文字以上）のハッシュ値（`testLineSha256s`）。
 2. `setup_command` で、環境を作る。
 3. 並列数を、スレッドの数の環境変数（`OMP_NUM_THREADS`、`OPENBLAS_NUM_THREADS`、`MKL_NUM_THREADS`）と、`CUDA_VISIBLE_DEVICES` で渡す。
+   - mode（`full` か `sanity`）を、環境変数 `RUN_MODE` で渡す。データを実験コードが作るとき（公式のコードから問題を取り出すなど）に、試運転では本番の問題を使わないため。
 4. `inference_server` があれば、推論サーバーを用意して起動し、応答するまで待つ（[inference_server.md](inference_server.md)）。
 5. `llm_proxy` があれば、中継を起動する。鍵の環境変数を実験の環境から除き、中継の場所を渡す（[llm_proxy.md](llm_proxy.md)）。
 6. 実験のコマンドを、見張り役の下で動かす（[os_trace.md](os_trace.md)）。
@@ -66,6 +69,7 @@
 - 測る間隔は 10 ミリ秒。それより短い山は、`sampled` に出ない。`final` の最大メモリは OS の値なので、落ちない。
 - GPU は、`nvidia-smi` で見る。それ以外の GPU は、空になる。
 - 試運転の合成データは、npz（乱数の配列）と SBML の表の 2 種類だけ。
+- 実験コードが `RUN_MODE` を見て、試運転で本番の問題を使っていないかは、見ない。
 - 本番のデータの取得元とチェックサムは、記録するだけ。宣言と比べるのは、`prepared_dataset` を使う claim。
 
 ## テスト
