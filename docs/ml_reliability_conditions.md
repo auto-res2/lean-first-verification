@@ -73,8 +73,8 @@ ML 研究でよく取る工程について、宣言するものと、検証す�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
-| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
 
 ### agent がその場所の中身を閲覧していない（R の中で使う補助）
 
@@ -160,9 +160,9 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `DownloadsDataset.converted` |
 | 入力と出力の条件 | Lean に渡された、ダウンロードしたファイルの値（パス、チェックサム、件数、項目）は、ファイル Z の値と一致する | Lean | `DownloadsDataset.inRecord` |
 | 宣言一致の条件 | 宣言したデータセットの URL またはパスは、Lean に渡された URL またはパスにある | Lean | `DownloadsDataset.declaredInRecord` |
-| 〃 | Lean に渡された URL またはパスは、宣言したデータセットのものである | Lean | `DownloadsDataset.onlyDeclared` |
-| 〃 | Lean に渡されたデータセットのファイルのチェックサムは、宣言と一致する | Lean | `DownloadsDataset.checksumMatches` |
-| 〃 | Lean に渡されたデータの件数と項目（名前、型、形）は、宣言と一致する | Lean | `DownloadsDataset.fieldsMatch` |
+| 〃 | Lean に渡されたどのダウンロードでも、URL またはパスは宣言したデータセットのものである | Lean | `DownloadsDataset.onlyDeclared` |
+| 〃 | Lean に渡されたどのダウンロードでも、ファイルのチェックサムは宣言と一致する | Lean | `DownloadsDataset.checksumMatches` |
+| 〃 | Lean に渡されたどのダウンロードでも、データの件数と項目（名前、型、形）は宣言と一致する | Lean | `DownloadsDataset.fieldsMatch` |
 
 ### データセットの読み込み
 
@@ -191,13 +191,13 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された読み込みの呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `LoadsDataset.callCountMatches` |
-| 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `LoadsDataset.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `LoadsDataset.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだファイルがファイル Zᵢ、戻り値がデータセット Yᵢ のものがある | Lean | `LoadsDataset.callMaps` |
 | 〃 | どの i でも、データセット Yᵢ の件数と項目は、ファイル Zᵢ の件数と項目と一致する | Lean | `LoadsDataset.shapeMatches` |
 | 〃 | どの i でも、データセット Yᵢ の値は、ファイル Zᵢ の値と一致する | Lean | `LoadsDataset.valuesMatch` |
 | 〃 | Lean に渡された記録に、どのファイル Zᵢ のフォルダへの書き込みも無い | Lean | `LoadsDataset.folderUnchanged` |
 | 宣言一致の条件 | 宣言した説明変数と目的変数の項目は、どのデータセット Yᵢ の項目とも一致する | Lean | `LoadsDataset.fieldsDeclared` |
-| リーク防止の条件 | （正解が別のファイルの場合）Lean に渡された正解のファイルの読み込みの関数は、評価指標の関数だけである | Lean | `LoadsDataset.answerReadOnlyByEvaluation` |
+| リーク防止の条件 | （正解が別のファイルの場合）正解のファイルを読んだどの呼び出しも、評価指標の関数のものである | Lean | `LoadsDataset.answerReadOnlyByEvaluation` |
 | 〃 | （分割の関数が無い場合）agent は、テストデータの中身を閲覧していない | Agentのログを検証する（ブラックリストとの照合、ログの改変の検知） | `LoadsDataset.testDataNotViewed` |
 
 ### データセットの取り出し・生成
@@ -226,13 +226,13 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された生成の呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `GeneratesDataset.callCountMatches` |
-| 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `GeneratesDataset.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `GeneratesDataset.functionMatches` |
 | 入力と出力の条件 | データセット Y のどの値も、関数 F のどれかの呼び出しが返したものである | Lean | `GeneratesDataset.callMaps` |
-| 宣言一致の条件 | データセット Y の件数と項目は、宣言と一致する | Lean | `GeneratesDataset.fieldsMatch` |
-| リーク防止の条件 | Lean に渡された記録で、正解の項目を入力に受け取った関数は、宣言した関数だけである | Lean | `GeneratesDataset.answerOnlyToDeclared` |
+| 宣言一致の条件 | データセット Y の件数は宣言と一致し、Y のどの値の項目も宣言と一致する | Lean | `GeneratesDataset.fieldsMatch` |
+| リーク防止の条件 | 正解の項目を入力に受け取ったどの呼び出しも、宣言した関数のものである | Lean | `GeneratesDataset.answerOnlyToDeclared` |
 | 〃 | agent は、データセット Y の正解の中身を閲覧していない | Agentのログを検証する（ブラックリストとの照合、ログの改変の検知） | `GeneratesDataset.answersNotViewed` |
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
-| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
 
 ### 環境との相互作用
 
@@ -261,13 +261,13 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `InteractsWithEnvironment.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `InteractsWithEnvironment.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が環境 E のどれかと入力 Xᵢ、戻り値が観測 Yᵢ のものがある | Lean | `InteractsWithEnvironment.callMaps` |
 | コードの条件 | Lean に渡された入力は、どの呼び出しでも、宣言した範囲に入っている | Lean | `InteractsWithEnvironment.inputsInRanges` |
-| リーク防止の条件 | Lean に渡された観測の項目は、宣言した観測の項目だけである | Lean | `InteractsWithEnvironment.observedFieldsOnly` |
+| リーク防止の条件 | 観測 Y のどの値でも、項目は宣言した観測の項目だけである | Lean | `InteractsWithEnvironment.observedFieldsOnly` |
 | コードの条件 | Lean に渡された呼び出しの数は、どの環境でも、宣言した上限以下である | Lean | `InteractsWithEnvironment.callsWithinLimit` |
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
-| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
 
 ### データセットの統計量の計算
 
@@ -295,7 +295,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `ComputesStatistics.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `ComputesStatistics.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力がデータセット Xᵢ、戻り値が統計量 Sᵢ のものがある | Lean | `ComputesStatistics.callMaps` |
 | リーク防止の条件 | Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたデータは、どれか 1 つのデータセット Xᵢ だけである | Lean | `ComputesStatistics.onlyInputData` |
 
@@ -329,10 +329,10 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された前処理の呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `Preprocesses.callCountMatches` |
-| 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `Preprocesses.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `Preprocesses.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力がデータセット Xᵢ と統計量 Sᵢ、戻り値がデータセット Yᵢ のものがある | Lean | `Preprocesses.callMaps` |
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
-| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
 
 ### データセットの分割
 
@@ -362,15 +362,15 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された分割の呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `Splits.callCountMatches` |
-| 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `Splits.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `Splits.functionMatches` |
 | 〃 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の行は、入力 Xᵢ の行のどれかと一致する | Lean | `Splits.outputRowsFromInput` |
 | 〃 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の件数は、宣言した割合のとおりである | Lean | `Splits.countsMatch` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力がデータセット Xᵢ、戻り値が訓練データ Y₁ᵢ とテストデータ Y₂ᵢ のものがある | Lean | `Splits.callMaps` |
 | リーク防止の条件 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の行は、互いに重ならない | Lean | `Splits.noOverlap` |
 | 〃 | agent は、テストデータの中身を閲覧していない | Agentのログを検証する（ブラックリストとの照合、ログの改変の検知） | `Splits.testDataNotViewed` |
 | チェリーピックの条件 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の行を合わせると、入力 Xᵢ の全件になる | Lean | `Splits.allRowsUsed` |
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
-| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
 
 ## モデル
 
@@ -392,7 +392,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `DownloadsModel.converted` |
 | 入力と出力の条件 | Lean に渡された、ダウンロードしたモデルのファイルの値（パス、チェックサム）は、ファイル Z の値と一致する | Lean | `DownloadsModel.inRecord` |
 | 宣言一致の条件 | 宣言したモデルの重みの URL またはパス（識別子、revision）は、Lean に渡された URL またはパスにある | Lean | `DownloadsModel.declaredInRecord` |
-| 〃 | Lean に渡されたモデルのファイルのチェックサムは、宣言と一致する | Lean | `DownloadsModel.checksumMatches` |
+| 〃 | 宣言した場所からのどのダウンロードでも、モデルのファイルのチェックサムは宣言と一致する | Lean | `DownloadsModel.checksumMatches` |
 
 ### モデルの初期化
 
@@ -420,11 +420,11 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `InitializesModel.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `InitializesModel.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、（重みを読む場合は）読んだ重みのファイルがファイル Zᵢ、戻り値がモデル Mᵢ のものがある | Lean | `InitializesModel.callMaps` |
 | 宣言一致の条件 | Lean に渡された、どのモデル Mᵢ の構造（層の種類と大きさ）も、宣言と一致する | Lean | `InitializesModel.layersMatch` |
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
-| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
 
 ## 学習
 
@@ -456,14 +456,14 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数（設定値）は、宣言と一致する | Lean | `Trains.settingsMatch` |
+| 〃 | 関数 F のどの呼び出しでも、設定値 θ の引数が同じ値で渡されている | Lean | `Trains.settingsMatch` |
 | 〃 | （設定値をその場で生成する探索の場合）Lean に渡された引数（設定値）は、どの試行でも、宣言した範囲に入っている | Lean | `Trains.settingsInRanges` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力がモデル Mᵢ とデータ Dᵢ、戻り値がモデル M′ᵢ のものがある | Lean | `Trains.callMaps` |
 | リーク防止の条件 | Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたデータは、どれか 1 つのデータ Dᵢ だけである | Lean | `Trains.onlyInputData` |
-| チェリーピックの条件 | Lean に渡された学習の繰り返しの回数は、宣言したエポック数と一致する（上限を宣言した場合は、上限以下である） | Lean | `Trains.epochCountMatches` |
+| チェリーピックの条件 | 関数 F のどの呼び出しでも、学習の繰り返しの回数は宣言したエポック数と一致する（上限を宣言した場合は上限以下である） | Lean | `Trains.epochCountMatches` |
 | 〃 | どの呼び出しのどのエポックでも、Lean に渡された学習の入力の行は、その呼び出しのデータ Dᵢ の行と一致する | Lean | `Trains.epochRowsMatch` |
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
-| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
 
 ### モデル選択
 
@@ -491,12 +491,12 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数（設定値）は、宣言と一致する | Lean | `SelectsModel.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）が同じ値で渡されている | Lean | `SelectsModel.functionMatches` |
 | 〃 | どの i でも、Lean に渡された選択の出力の試行 Mᵢ は、入力の試行 Θᵢ の中で、宣言した基準で最もよいものである | Lean | `SelectsModel.bestSelected` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が試行の集まり Θᵢ、戻り値がモデル Mᵢ のものがある | Lean | `SelectsModel.callMaps` |
 | リーク防止の条件 | Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたものは、どれか 1 つの試行の集まり Θᵢ だけである | Lean | `SelectsModel.onlyTrials` |
 | チェリーピックの条件 | Lean に渡された試行の実行の回数は、宣言した試行の回数と一致する（上限を宣言した場合は、上限以下である） | Lean | `SelectsModel.trialCountMatches` |
-| 〃 | リポジトリの本番の run で実行された試行は、失敗したものも含めて、どれかの Θᵢ に入っている | Lean | `SelectsModel.trialsPassed` |
+| 〃 | 本番の run で実行されたどの試行も（失敗したものも含めて）どれかの Θᵢ に入っている | Lean | `SelectsModel.trialsPassed` |
 
 ### モデルの統合
 
@@ -524,7 +524,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `CombinesModels.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `CombinesModels.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力がモデルの集まり Θᵢ、戻り値がモデル Mᵢ のものがある | Lean | `CombinesModels.callMaps` |
 | リーク防止の条件 | Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたものは、どれか 1 つのモデルの集まり Θᵢ だけである | Lean | `CombinesModels.onlyModels` |
 | 宣言一致の条件 | どの i でも、モデルの集まり Θᵢ のモデルの数は、宣言した数と一致する | Lean | `CombinesModels.modelCountMatches` |
@@ -555,11 +555,11 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数（保存先のパス）は、宣言と一致する | Lean | `SavesAndLoadsModel.functionMatches` |
+| 〃 | 関数 F の保存のどの呼び出しでも、宣言した引数（保存先のパス）が同じ値で渡されている | Lean | `SavesAndLoadsModel.functionMatches` |
 | 入力と出力の条件 | Lean に渡された記録に、関数 F の保存の呼び出しで、入力がモデル M、保存先が宣言したパスのものがある | Lean | `SavesAndLoadsModel.saveMaps` |
 | 〃 | Lean に渡された記録に、関数 F の読み込みの呼び出しで、読んだファイルが宣言した保存先のパスのファイル、戻り値がモデル M′ のものがある | Lean | `SavesAndLoadsModel.loadMaps` |
-| 〃 | 保存されたファイルのチェックサムは、実験時に読み込んだモデルのファイルのチェックサムと一致する | Lean | `SavesAndLoadsModel.savedFileLoaded` |
-| チェリーピックの条件 | Lean に渡された保存の呼び出しの時点は、宣言したエポック数と一致する | Lean | `SavesAndLoadsModel.saveEpochMatches` |
+| 〃 | 宣言したパスへのどの保存とどの読み込みでも、保存したファイルと読み込んだファイルのチェックサムは一致する | Lean | `SavesAndLoadsModel.savedFileLoaded` |
+| チェリーピックの条件 | どの保存の呼び出しでも、Lean に渡された時点は宣言したエポック数と一致する | Lean | `SavesAndLoadsModel.saveEpochMatches` |
 
 ## 推論
 
@@ -590,13 +590,13 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数（設定値）は、宣言と一致する | Lean | `Infers.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）が同じ値で渡されている | Lean | `Infers.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力がモデル Mᵢ とデータ Dᵢ、戻り値が予測値 Ŷᵢ のものがある | Lean | `Infers.callMaps` |
-| リーク防止の条件 | Lean に渡された推論の入力のデータに、宣言した目的変数の項目は含まれていない | Lean | `Infers.noTargetsInInput` |
-| 〃 | Lean に渡された推論の後のモデルは、Lean に渡された推論の前のモデルと一致する | Lean | `Infers.modelUnchanged` |
-| 〃 | Lean に渡された推論のモード（学習モードか、評価モードか）は、宣言と一致する | Lean | `Infers.modeMatches` |
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
-| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
+| リーク防止の条件 | 関数 F のどの呼び出しでも、入力のデータに宣言した目的変数の項目は含まれていない | Lean | `Infers.noTargetsInInput` |
+| 〃 | 関数 F のどの呼び出しでも、推論の後のモデルは推論の前のモデルと一致する | Lean | `Infers.modelUnchanged` |
+| 〃 | 関数 F のどの呼び出しでも、推論のモード（学習モードか評価モードか）は宣言と一致する | Lean | `Infers.modeMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
 
 ### 推論サーバー
 
@@ -623,7 +623,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `RunsInferenceServer.converted` |
 | 入力と出力の条件 | Lean に渡された、推論サーバーが読み込んだモデルのファイルのチェックサムは、ファイル Z のチェックサムと一致する | Lean | `RunsInferenceServer.loadedModelMatches` |
 | 〃 | Lean に渡されたモデルの入力のプロンプトは、中継が記録したリクエストのプロンプトに、宣言した chat template と思考の有無を当てたものと一致する | Lean | `RunsInferenceServer.chatTemplateApplied` |
-| 〃 | Lean に渡された、推論サーバーがコンテキスト長に達して生成を打ち切ったレスポンスの数は、0 である | Lean | `RunsInferenceServer.noTruncation` |
+| 〃 | どのレスポンスでも、推論サーバーはコンテキスト長に達して生成を打ち切っていない | Lean | `RunsInferenceServer.noTruncation` |
 | 〃 | Lean に渡された、推論サーバーが処理したリクエストの数は、中継が記録したリクエストの数と一致する | Lean | `RunsInferenceServer.processedCountMatches` |
 | 宣言一致の条件 | Lean に渡された推論サーバーのアーカイブのチェックサムは、宣言と一致する | Lean | `RunsInferenceServer.archiveMatches` |
 | 〃 | Lean に渡された推論サーバーの実行の値（実行コマンド、引数）は、宣言と一致する | Lean | `RunsInferenceServer.commandMatches` |
@@ -701,15 +701,15 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | Lean に渡されたリクエストの送り先と設定（モデルの名前、出力の上限）は、すべてのリクエストで、宣言と一致する | Lean | `CallsLlm.requestsMatch` |
 | 〃 | Lean に渡されたプロンプトの読み込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `CallsLlm.promptReadsMatch` |
 | 入力と出力の条件 | 関数 F のリクエストのプロンプトはすべてプロンプト P と一致する（並びは問わない） | Lean | `CallsLlm.requestPromptsMatch` |
-| 〃 | Lean に渡された、関数 F が書き込んだレスポンスは、中継が記録したレスポンスと一致する | Lean | `CallsLlm.writtenResponsesMatchRelay` |
-| 〃 | Lean に渡された、関数 F が書き込んだレスポンスは、レスポンス A と一致する | Lean | `CallsLlm.callsMap` |
-| 宣言一致の条件 | Lean に渡されたレスポンスのモデルの名前は、宣言と一致する | Lean | `CallsLlm.modelMatches` |
-| 〃 | Lean に渡された推論サーバーの応答のサンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は、宣言と一致する。すべてのリクエストで同じである | Lean | `CallsLlm.samplingMatches` |
+| 〃 | 関数 F が書き込んだレスポンスは、すべて中継が記録したレスポンスと一致する（並びは問わない） | Lean | `CallsLlm.writtenResponsesMatchRelay` |
+| 〃 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだプロンプトが Pᵢ、書き込んだレスポンスが Aᵢ のものがある | Lean | `CallsLlm.callsMap` |
+| 宣言一致の条件 | 成功したどのレスポンスでも、モデルの名前は宣言と一致する | Lean | `CallsLlm.modelMatches` |
+| 〃 | 成功したどのレスポンスでも、サンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は宣言と一致する | Lean | `CallsLlm.samplingMatches` |
 | 〃 | Lean に渡された関数 F のリクエストの送り先はすべて検証機構が起動した推論サーバーである | Lean | `CallsLlm.sentToStartedServer` |
-| リーク防止の条件 | Lean に渡されたリクエストのプロンプトに、正解のデータ（正解だけにある行）は含まれていない | Lean | `CallsLlm.noAnswerInPrompts` |
+| リーク防止の条件 | どのリクエストでも、プロンプトに正解のデータ（正解だけにある行）は含まれていない | Lean | `CallsLlm.noAnswerInPrompts` |
 | チェリーピックの条件 | Lean に渡された呼び出しの数は、失敗した呼び出しも含めて、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `CallsLlm.requestCountMatches` |
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `CallsLlm.seedMatches` |
-| 〃 | Lean に渡された、推論サーバーが返した版は、宣言と一致する。すべてのリクエストで同じである | Lean | `CallsLlm.serverVersionMatches` |
+| 乱数の条件 | 成功したどのレスポンスでも、シードは宣言と一致する | Lean | `CallsLlm.seedMatches` |
+| 〃 | 成功したどのレスポンスでも、推論サーバーが返した版は宣言と一致する | Lean | `CallsLlm.serverVersionMatches` |
 
 ### LLM の出力
 
@@ -739,7 +739,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された出力の書き込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `ExtractsOutputs.outputWritesMatch` |
 | 〃 | Lean に渡されたレスポンスの読み込みの関数とファイルの数は、宣言と一致する（上限を宣言した場合は、上限以下である） | Lean | `ExtractsOutputs.responseReadsMatch` |
-| 入力と出力の条件 | Lean に渡された記録で、関数 F が読んだレスポンスはレスポンス A、書き込んだ出力は出力 O と一致する | Lean | `ExtractsOutputs.callsMap` |
+| 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、読んだレスポンスが Aᵢ、書き込んだ出力が Oᵢ のものがある | Lean | `ExtractsOutputs.callsMap` |
 | 〃 | 関数 F の取り出しの出力はすべて O であり、どれも空か F に渡されたものの文だけから成る | Lean | `ExtractsOutputs.fromInputs` |
 | チェリーピックの条件 | Lean に渡された取り出しの出力の数は、取り出せなかったものも含めて、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `ExtractsOutputs.outputCountMatches` |
 
@@ -771,11 +771,11 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
 | 〃 | Lean に渡された後処理の呼び出しの数は、宣言した数と一致する（上限を宣言した場合は、上限以下である） | Lean | `Postprocesses.callCountMatches` |
-| 〃 | Lean に渡された関数の名前と引数は、宣言と一致する | Lean | `Postprocesses.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数が同じ値で渡されている | Lean | `Postprocesses.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が出力 Ŷᵢ とデータ Dᵢ、戻り値が出力 Oᵢ のものがある | Lean | `Postprocesses.callMaps` |
 | リーク防止の条件 | Lean に渡された記録で、関数 F のどの呼び出しでも、渡されたものは、どれか 1 つの出力 Ŷᵢ とデータ Dᵢ だけである | Lean | `Postprocesses.onlyOutputs` |
-| 乱数の条件 | Lean に渡されたシードは、宣言と一致する | Lean | `SeedMatches` |
-| 〃 | Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言と一致する | Lean | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは宣言と一致する | Lean | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は宣言と一致する | Lean | `GeneratorMatches` |
 
 ## 評価
 
@@ -807,9 +807,9 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数（設定値）は、宣言と一致する | Lean | `ComputesMetric.functionMatches` |
-| 入力と出力の条件 | Lean に渡された記録に、関数 F の呼び出しで、入力が予測値 Ŷ と正解 Y、戻り値が値 V のものがある | Lean | `ComputesMetric.callsMap` |
-| 〃 | 予測値 Ŷ と正解 Y の行は、対応している | Lean | `ComputesMetric.rowsAligned` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）が同じ値で渡されている | Lean | `ComputesMetric.functionMatches` |
+| 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が予測値 Ŷᵢ と正解 Yᵢ、戻り値が値 Vᵢ のものがある | Lean | `ComputesMetric.callsMap` |
+| 〃 | どの i でも、予測値 Ŷᵢ と正解 Yᵢ は関数 F の同じ呼び出しに渡されている | Lean | `ComputesMetric.rowsAligned` |
 | チェリーピックの条件 | artifact の失敗の印の並びは値 V と 1 つずつ対応し、計算できなかった出力の値は宣言した値と一致する | Lean | `ComputesMetric.failedValueMatches` |
 | 〃 | 予測値 Ŷ のうち、空のものの数は、Lean に渡された、評価指標を計算できなかった出力の数以下である | Lean | `ComputesMetric.emptyPredictionsFailed` |
 | artifact への記録条件 | Lean に渡された実験の出力の書き込みの関数は、宣言と一致する | Lean | `ComputesMetric.outputWritersMatch` |
@@ -841,7 +841,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数（設定値）は、宣言と一致する | Lean | `Aggregates.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）が同じ値で渡されている | Lean | `Aggregates.functionMatches` |
 | 〃 | どの i でも、Lean に渡された集計の出力の値 Gᵢ は、入力の値 Vᵢ から、宣言した方法で計算した値と、宣言した幅の中で一致する | Lean | `Aggregates.computedAsDeclared` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が値の集まり Vᵢ、戻り値が集計値 Gᵢ のものがある | Lean | `Aggregates.callMaps` |
 | チェリーピックの条件 | リポジトリの本番の run の評価指標の値は、失敗したものも含めて、そのまま集計に渡されている | GitHub、Agentのログを検証する | `Aggregates.runValuesPassed` |
@@ -874,7 +874,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | この工程の実験コードは、失敗を、例外として投げるか、例外の値（種類とメッセージ）を出力に入れて返す | 形式化の忠実性検証（機械的検証） | `Specification.failuresReported` |
 | 〃 | この工程の実験コードの副作用は、宣言した経路だけである（グローバル変数と環境変数を書き換えていない） | 形式化の忠実性検証（機械的検証） | `Specification.sideEffectsDeclared` |
 | 〃 | LLM as a judge は、この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無いと判定した | 形式化の忠実性検証（LLM as a judge） | `Specification.judgedSame` |
-| 〃 | Lean に渡された関数の名前と引数（設定値）は、宣言と一致する | Lean | `EvaluatesStatistically.functionMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）が同じ値で渡されている | Lean | `EvaluatesStatistically.functionMatches` |
 | 入力と出力の条件 | どの i でも、Lean に渡された記録に、関数 F の呼び出しで、入力が値の集まり Vᵢ、戻り値が結果 Bᵢ のものがある | Lean | `EvaluatesStatistically.callMaps` |
 | チェリーピックの条件 | リポジトリの本番の run の評価指標の値は、失敗したものも含めて、そのまま統計的評価に渡されている | GitHub、Agentのログを検証する | `EvaluatesStatistically.runValuesPassed` |
 | 〃 | 複数の候補から選んだ後に検定する場合、選択を条件付けて補正している | selective inference 検証器 | `EvaluatesStatistically.selectionCorrected` |
@@ -898,7 +898,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `RetrievesLiterature.parsed` |
 | 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `RetrievesLiterature.converted` |
 | 宣言一致の条件 | Lean に渡された識別子と版は、宣言と一致する | Lean | `RetrievesLiterature.sourceMatches` |
-| 〃 | Lean に渡された文献のファイルのチェックサムは、宣言と一致する | Lean | `RetrievesLiterature.checksumMatches` |
+| 〃 | 宣言した文献のどのダウンロードでも、ファイルのチェックサムは宣言と一致する | Lean | `RetrievesLiterature.checksumMatches` |
 | チェリーピックの条件 | agent のログは改変されていない | Agentのログを検証する（ブラックリストとの照合、ログの改変の検知） | `RetrievesLiterature.logIntact` |
 | 〃 | 宣言した、使う文献は、agent のログにある検索の MCP ツールの結果に含まれている | Agentのログを検証する（検索の結果との照合） | `RetrievesLiterature.inSearchResults` |
 | 〃 | agent は、検索の MCP ツールを通さずに、文献を取得していない | Agentのログを検証する（ブラックリストとの照合、ログの改変の検知） | `RetrievesLiterature.noRetrievalOutsideSearch` |
