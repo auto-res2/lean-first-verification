@@ -416,7 +416,7 @@ structure DeclaredLoad where
   testData : Blacklist
   deriving DecidableEq, Inhabited
 
-/-- データセットの生成について宣言する値。callCount は、呼び出しの数。fields は、生成するデータの件数と項目。
+/-- データセットの取り出し・生成について宣言する値。callCount は、呼び出しの数。fields は、生成するデータの件数と項目。
 answerFields は、正解の項目。answerReaders は、正解を入力に受け取ってよい関数（評価指標の関数、正解から観測を作る環境の関数）。
 answers は、正解のブラックリスト。seed と generator は、シードと乱数生成器の名前（乱数を使わなければ none）。 -/
 structure DeclaredGeneration where
@@ -1042,7 +1042,7 @@ abbrev LoadsDataset (record : Record) (Z : List ObservedDatasetFile) (F : Declar
   ∧ LoadsDataset.folderUnchanged record Z ∧ LoadsDataset.fieldsDeclared F Y
   ∧ LoadsDataset.answerReadOnlyByEvaluation record F ∧ LoadsDataset.testDataNotViewed record F
 
-/-! ## データセットの生成 -/
+/-! ## データセットの取り出し・生成 -/
 
 /-! ### 信頼性条件の定義 -/
 namespace GeneratesDataset
@@ -1070,7 +1070,7 @@ abbrev answersNotViewed (record : Record) (F : DeclaredGeneration) : Prop := F.a
 end GeneratesDataset
 
 /-! ### 定義 -/
-/-- 関数 F で、データセット Y を生成する。 -/
+/-- 関数 F で、データセット Y を取り出す、または生成する（ライブラリの中のデータセットを取り出す場合を含む）。 -/
 abbrev GeneratesDataset (record : Record) (F : DeclaredGeneration) (Y : List ObservedValue) : Prop :=
   R0 record ∧ GeneratesDataset.recorded record.artifact
   ∧ DigestMatches record ∧ GeneratesDataset.parsed record ∧ GeneratesDataset.converted record

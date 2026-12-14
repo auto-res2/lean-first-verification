@@ -200,9 +200,9 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | リーク防止の条件 | （正解が別のファイルの場合）Lean に渡された正解のファイルの読み込みの関数は、評価指標の関数だけである | Lean | `LoadsDataset.answerReadOnlyByEvaluation` |
 | 〃 | （分割の関数が無い場合）agent は、テストデータの中身を閲覧していない | Agentのログを検証する（ブラックリストとの照合、ログの改変の検知） | `LoadsDataset.testDataNotViewed` |
 
-### データセットの生成
+### データセットの取り出し・生成
 
-**定義**: 関数 F で、データセット Y を生成する（Lean: `GeneratesDataset record F Y`）
+**定義**: 関数 F で、データセット Y を取り出す、または生成する（ライブラリの中のデータセットを取り出す場合を含む）（Lean: `GeneratesDataset record F Y`）
 
 | 変数 | 役割 | Lean の型 | 中身 |
 |---|---|---|---|
