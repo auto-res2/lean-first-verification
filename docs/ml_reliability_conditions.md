@@ -13,7 +13,7 @@ ML 研究でよく取る工程について、宣言するものと、検証す�
   - 実験について言えるのは、この 2 つを合わせたときである。例: 「Lean に渡された記録に、関数 F の呼び出しで、読んだファイルがファイル Z、戻り値がデータセット Y のものがある」（検証）と、「実験のプロセスの読み込みの値は、OS レベルで観測され、artifact に記録される」「AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される」（公理）から、「実験で、F に Z を読ませたら Y が返った」が言える
 - Lean に渡された記録（`record : Record`）は、検証器から Lean に渡された値のすべて。研究ごとに、値を 1 つ、Lean の値のファイルに書く。宣言した commit だけは、宣言の値
 - その工程で使わないもの（シード、正解のファイル、ブラックリストなど）は、宣言を空（none、空の並び）にする。行は、空のときも置く
-- どの定義も、先頭に共通の補題（L01）を持つ
+- どの定義も、先頭に commit の条件（R0）を持つ。どの定義にも入るので、共通にしている
 - 条件は列挙し切れない（随時、修正・拡張する）ので、この表にあるものを満たすことを、「信頼できる」とする
 - artifact への記録
   - 実験のプロセスの外で観測する: 別の step で、OS のコマンドで読む（公理。AIRAS の仕組み）
@@ -26,18 +26,18 @@ ML 研究でよく取る工程について、宣言するものと、検証す�
 - グローバルな仮定
   - Lean の形式化器は信用できる（仕様 S が、元の文と合っているかは、この仮定に移る）
 
-## 共通の補題（L01）
+## commit の条件（R0）
 
-commit の条件と、HARKing の条件。対象の commit は、宣言した commit。Lean: `L01 record`
+どの定義にも入るので、共通にしている。HARKing の条件を含む。対象の commit は、宣言した commit。Lean: `R0 record`
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| artifact への記録条件 | workflow ファイルが checkout した commit は、artifact に記録される | 公理（AIRAS の仕組み） | `L01.checkoutRecorded` |
+| artifact への記録条件 | workflow ファイルが checkout した commit は、artifact に記録される | 公理（AIRAS の仕組み） | `R0.checkoutRecorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
-| 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された commit を読む | 公理（AIRAS の仕組み） | `L01.parsed` |
-| 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `L01.converted` |
-| 宣言一致の条件 | 対象の commit と、Lean に渡された commit が一致する | Lean | `L01.commitMatches` |
-| HARKing の条件 | 宣言は、実験の run が始まる前の commit に含まれている | GitHub | `L01.declarationBeforeRun` |
+| 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された commit を読む | 公理（AIRAS の仕組み） | `R0.parsed` |
+| 〃 | AIRAS のパーサーが読んだ値は、機械的に Lean の値のファイルに書き出され、Lean に渡される | 公理（AIRAS の仕組み） | `R0.converted` |
+| 宣言一致の条件 | 対象の commit と、Lean に渡された commit が一致する | Lean | `R0.commitMatches` |
+| HARKing の条件 | 宣言は、実験の run が始まる前の commit に含まれている | GitHub | `R0.declarationBeforeRun` |
 
 ## 共通の信頼性条件の定義
 
@@ -98,7 +98,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験に使われた計算機の値（OS の名前と版、カーネルの版、CPU と GPU のデバイス名、コア数、スレッド数、メモリの容量、台数）は、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `UsesEnvironment.machineRecorded` |
 | 〃 | 並列数（スレッド数、プロセス数、使う GPU の数）は、起動時に実験のプロセスに渡され、artifact に記録される | 公理（AIRAS の仕組み） | `UsesEnvironment.parallelismRecorded` |
 | 〃 | 実験のプロセスの実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数、メモリ使用量）は、実行中に観測され、artifact に記録される | 公理（AIRAS の仕組み） | `UsesEnvironment.usageRecorded` |
@@ -120,11 +120,11 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 |---|---|---|---|
 | K | 宣言 | `DeclaredCode` | 言語とランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit、実行コマンド、引数、設定（環境変数） |
 
-リポジトリの commit は、共通の補題で宣言する。
+リポジトリの commit は、commit の条件（R0）で宣言する。
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験に使われた言語と依存ライブラリの値（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）は、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `UsesCode.languageRecorded` |
 | 〃 | 実行の値（実行コマンド、引数、設定）は、起動時に実験のプロセスに渡され、artifact に記録される | 公理（AIRAS の仕組み） | `UsesCode.executionRecorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
@@ -147,7 +147,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験の前にダウンロードしたファイルの値（URL またはパス、ファイルのチェックサム、件数、項目）は、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `DownloadsDataset.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `DownloadsDataset.parsed` |
@@ -170,7 +170,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの読み込みの値（関数の名前、引数、読み込んだファイルのチェックサム、読み込んだデータの件数、項目、値、読み書きした関数、読み書きしたファイル）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `LoadsDataset.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `LoadsDataset.parsed` |
@@ -206,7 +206,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの統計量の計算の値（関数の名前、引数、渡されたデータ、返した統計量）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `ComputesStatistics.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `ComputesStatistics.parsed` |
@@ -239,7 +239,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの前処理の値（関数の名前、引数、渡されたデータ、渡された統計量、返したデータ、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Preprocesses.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `Preprocesses.parsed` |
@@ -272,7 +272,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの分割の値（関数の名前、引数、渡されたデータ、返したデータ、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Splits.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `Splits.parsed` |
@@ -310,7 +310,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験の前にダウンロードしたモデルのファイルの値（URL またはパス（識別子、revision）、ファイルのチェックサム）は、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `DownloadsModel.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `DownloadsModel.parsed` |
@@ -331,7 +331,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの初期化の値（関数の名前、引数、読み込んだ重みのチェックサム、返したモデルの構造、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `InitializesModel.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `InitializesModel.parsed` |
@@ -367,7 +367,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの学習の値（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、使われた最適化手法と損失関数、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Trains.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `Trains.parsed` |
@@ -403,7 +403,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの選択の値（関数の名前、引数（設定値）、実行された試行、渡された試行、渡されたデータ、選ばれた試行）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `SelectsModel.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `SelectsModel.parsed` |
@@ -436,7 +436,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの保存と読み込みの値（関数の名前、引数（保存先のパス）、渡されたモデル、呼ばれた時点、読み込んだファイル、返したモデル）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `SavesAndLoadsModel.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `SavesAndLoadsModel.parsed` |
@@ -471,7 +471,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの推論の値（関数の名前、引数（設定値）、渡されたモデル、推論の後のモデル、推論のモード、渡されたデータ、返した予測値、渡されたシード、使われた乱数生成器の名前）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Infers.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `Infers.parsed` |
@@ -504,7 +504,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験の前にダウンロードした推論サーバーのアーカイブの値（URL またはパス、ファイルのチェックサム）は、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.archiveRecorded` |
 | 〃 | 推論サーバーの実行の値（実行コマンド、引数）は、起動時に推論サーバーのプロセスに渡され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.executionRecorded` |
 | 〃 | 推論サーバーの並列数（スレッド数、プロセス数、使う GPU の数）は、起動時に推論サーバーのプロセスに渡され、artifact に記録される | 公理（AIRAS の仕組み） | `RunsInferenceServer.parallelismRecorded` |
@@ -542,7 +542,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスのプロンプトの作成の値（読み書きした関数、読み書きしたファイル）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `CreatesPrompts.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `CreatesPrompts.parsed` |
@@ -574,7 +574,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの LLM の呼び出しの値（読み書きした関数、読み書きしたファイル、接続先）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `CallsLlm.recorded` |
 | 〃 | 実験のプロセスの通信の値（送り先、リクエスト、レスポンス）は、プロセスの外の中継で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `CallsLlm.exchangesRecorded` |
 | 〃 | Lean に渡された実験のプロセスの接続先は、中継だけである | Lean | `CallsLlm.connectionsOnlyRelay` |
@@ -616,7 +616,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの取り出しの値（関数の名前、引数、読み書きした関数、読み書きしたファイル）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `ExtractsOutputs.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `ExtractsOutputs.parsed` |
@@ -651,7 +651,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの評価指標の値（関数の名前、引数（設定値）、渡された予測値、渡された目的変数、返した値、読み書きした関数、読み書きしたファイル）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `ComputesMetric.recorded` |
 | 〃 | artifact の宣言した出力の名前の値は評価指標の関数が返した値 V だけである（並びも同じ） | GitHub | `ComputesMetric.valuesOutput` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
@@ -685,7 +685,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの集計の値（関数の名前、引数（設定値）、渡された値、返した値、読み書きした関数、読み書きしたファイル）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `Aggregates.recorded` |
 | 〃 | artifact の宣言した出力の名前の値は集計の関数が返した値 G だけである | GitHub | `Aggregates.valueOutput` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
@@ -719,7 +719,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 実験のプロセスの統計的評価の値（関数の名前、引数（設定値）、渡された値、返した値）は、OS レベルで観測され、artifact に記録される | 公理（AIRAS の仕組み） | `EvaluatesStatistically.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
 | 〃 | AIRAS のパーサーは、artifact の決められた場所から、記録された値を読む | 公理（AIRAS の仕組み） | `EvaluatesStatistically.parsed` |
@@ -750,7 +750,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 検索の MCP ツールが受けた値と返した値（MCP ツールの名前、検索の語、返した文献）は、agent の実行環境で観測され、hook によって GitHub の agent のログに記録される | 公理（AIRAS の仕組み） | `RetrievesLiterature.searchRecorded` |
 | 〃 | 実験の前に取得した文献のファイルの値（識別子と版、ファイルのチェックサム）は、プロセスの外で観測され、artifact に記録される | 公理（AIRAS の仕組み） | `RetrievesLiterature.recorded` |
 | artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | `DigestMatches` |
@@ -774,7 +774,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | 文献の条件 | 宣言した場所について Lean に渡された記載は、宣言した記載と一致する（表の欄、引用した文） | Lean | `RefersToEntry.contentMatches` |
 | 〃 | Lean に渡された表の行と列の見出しは、宣言した意味（対象、指標、条件）と一致する | Lean | `RefersToEntry.headersMatch` |
 | 〃 | （本文の文の場合）引用した文は、宣言した意味を支えている | LLM as a judge | `RefersToEntry.sentenceSupportsMeaning` |
@@ -791,7 +791,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | 文献の条件 | （比べる数の場合）Lean に渡されたこの研究のデータ、評価器、指標は、文献がその数を出したときのものと一致する | Lean | `UsesEntry.comparisonBasisMatches` |
 | 〃 | （データセット、コードの出典の場合）Lean に渡された取得元とチェックサム（commit）は、文献が示すものと一致する | Lean | `UsesEntry.sourceMatches` |
 | 〃 | （設定値の出典の場合）宣言した設定値は、文献が示す値と一致する | Lean | `UsesEntry.settingMatches` |
@@ -813,7 +813,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 
 | 条件名 | 検証するもの | 検証器 | Lean |
 |---|---|---|---|
-| 共通の補題 | 共通の補題（L01）が成り立つ | （L01 の各行） | `L01` |
+| commit の条件 | commit の条件（R0）が成り立つ | （R0 の各行） | `R0` |
 | artifact への記録条件 | 論文の PDF は、判定の結果を置いた commit 以降で判定の結果を変えていない commit から workflow がビルドしたものである | GitHub | `WritesPaper.builtFromJudgedCommit` |
 | 工程間の一致の条件 | Lean に渡された論文の各文はツリーの節（T か C）を 1 つ指す | Lean | `WritesPaper.sentencesPointToNodes` |
 | 〃 | Lean に渡された論文に埋め込まれた値は判定の値のファイルの値と一致する | Lean | `WritesPaper.embeddedValuesMatch` |

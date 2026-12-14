@@ -2,7 +2,7 @@ import Mathlib
 /-! ML研究の信頼性条件（docs/ml_reliability_conditions.md）を、Lean で定義したもの。研究によらない。
 
 小分類ごとに、まず信頼性条件の定義（R）を、表の行と同じ順に並べ、その後に定義を置く。R の説明の文は、表の「条件名（検証器）：検証するもの」。
-定義は、工程を表す文を、R の論理積としたもの。どの定義も、先頭に共通の補題（L01）を持つ。
+定義は、工程を表す文を、R の論理積としたもの。どの定義も、先頭に commit の条件（R0）を持つ。どの定義にも入るので、共通にしている。
 R は、Lean に渡された記録（record）と、文の変数の一部を受け取る。検証器が公理、またはなしの行は、中身の無い記号（opaque）で置く。
 表で「（〜の場合）」と書いた行も、R は定義から外さない。その場合でないときは、宣言を空（none、空の並び）にし、R は真になる。 -/
 
@@ -761,9 +761,9 @@ abbrev SeedMatches (record : Record) (f : String) (seed : Option ℕ) : Prop := 
 abbrev GeneratorMatches (record : Record) (f : String) (generator : Option String) : Prop :=
   ∀ c ∈ record.callsOf f, c.generator = generator
 
-/-! ## 共通の補題（L01） -/
+/-! ## commit の条件（R0） -/
 
-namespace L01
+namespace R0
 /-- artifact への記録条件（公理）：workflow ファイルが checkout した commit は、artifact に記録される。 -/
 opaque checkoutRecorded (artifact : Artifact) : Prop
 /-- artifact からの読み取り条件（公理）：AIRAS のパーサーは、artifact の決められた場所から、記録された commit を読む。 -/
@@ -775,12 +775,12 @@ abbrev commitMatches (record : Record) : Prop := record.verifiedCommit = record.
 /-- HARKing の条件（GitHub）：宣言は、実験の run が始まる前の commit に含まれている。 -/
 abbrev declarationBeforeRun (record : Record) : Prop :=
   record.declarationChecksumAtVerification = record.declarationChecksumAtExperimentRun
-end L01
+end R0
 
-/-- 共通の補題（commit の条件、HARKing の条件）。対象の commit は、宣言した commit（record.declaredCommit）。 -/
-abbrev L01 (record : Record) : Prop :=
-  L01.checkoutRecorded record.artifact ∧ DigestMatches record ∧ L01.parsed record ∧ L01.converted record
-  ∧ L01.commitMatches record ∧ L01.declarationBeforeRun record
+/-- commit の条件（HARKing の条件を含む）。どの定義にも入るので、共通にしている。対象の commit は、宣言した commit（record.declaredCommit）。 -/
+abbrev R0 (record : Record) : Prop :=
+  R0.checkoutRecorded record.artifact ∧ DigestMatches record ∧ R0.parsed record ∧ R0.converted record
+  ∧ R0.commitMatches record ∧ R0.declarationBeforeRun record
 
 /-! ## ハードウェア・OS -/
 
@@ -820,7 +820,7 @@ end UsesEnvironment
 /-! ### 定義 -/
 /-- 計算環境 E を使用する。 -/
 abbrev UsesEnvironment (record : Record) (E : DeclaredHardwareAndOs) : Prop :=
-  L01 record
+  R0 record
   ∧ UsesEnvironment.machineRecorded record.artifact ∧ UsesEnvironment.parallelismRecorded record.artifact
   ∧ UsesEnvironment.usageRecorded record.artifact ∧ UsesEnvironment.maxMemoryRecorded record.artifact
   ∧ DigestMatches record ∧ UsesEnvironment.parsed record ∧ UsesEnvironment.converted record
@@ -854,7 +854,7 @@ end UsesCode
 /-! ### 定義 -/
 /-- コードと依存ライブラリ K を使用する。 -/
 abbrev UsesCode (record : Record) (K : DeclaredCode) : Prop :=
-  L01 record ∧ UsesCode.languageRecorded record.artifact ∧ UsesCode.executionRecorded record.artifact
+  R0 record ∧ UsesCode.languageRecorded record.artifact ∧ UsesCode.executionRecorded record.artifact
   ∧ DigestMatches record ∧ UsesCode.parsed record ∧ UsesCode.converted record
   ∧ UsesCode.languageMatches record K ∧ UsesCode.gitDependenciesMatch record K ∧ UsesCode.executionMatches record K
 
@@ -884,7 +884,7 @@ end DownloadsDataset
 /-! ### 定義 -/
 /-- データセット X をダウンロードし、ファイル Z を得る。 -/
 abbrev DownloadsDataset (record : Record) (X : DeclaredDataset) (Z : ObservedDatasetFile) : Prop :=
-  L01 record ∧ DownloadsDataset.recorded record.artifact
+  R0 record ∧ DownloadsDataset.recorded record.artifact
   ∧ DigestMatches record ∧ DownloadsDataset.parsed record ∧ DownloadsDataset.converted record
   ∧ DownloadsDataset.inRecord record Z
   ∧ DownloadsDataset.declaredInRecord record X ∧ DownloadsDataset.onlyDeclared record X
@@ -929,7 +929,7 @@ end LoadsDataset
 /-! ### 定義 -/
 /-- ファイル Z を、関数 F で読み込み、データセット Y を得る。 -/
 abbrev LoadsDataset (record : Record) (Z : ObservedDatasetFile) (F : DeclaredLoad) (Y : List ObservedValue) : Prop :=
-  L01 record ∧ LoadsDataset.recorded record.artifact
+  R0 record ∧ LoadsDataset.recorded record.artifact
   ∧ DigestMatches record ∧ LoadsDataset.parsed record ∧ LoadsDataset.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -964,7 +964,7 @@ end ComputesStatistics
 /-! ### 定義 -/
 /-- データセット X から、関数 F で、前処理の統計量 S を計算する。 -/
 abbrev ComputesStatistics (record : Record) (X : List ObservedValue) (F : DeclaredStatisticsComputation) (S : List ObservedValue) : Prop :=
-  L01 record ∧ ComputesStatistics.recorded record.artifact
+  R0 record ∧ ComputesStatistics.recorded record.artifact
   ∧ DigestMatches record ∧ ComputesStatistics.parsed record ∧ ComputesStatistics.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -996,7 +996,7 @@ end Preprocesses
 /-! ### 定義 -/
 /-- データセット X を、統計量 S を使い、関数 F で前処理し、データセット Y を得る（統計量を使わない前処理では、S は空）。 -/
 abbrev Preprocesses (record : Record) (X S : List ObservedValue) (F : DeclaredPreprocess) (Y : List ObservedValue) : Prop :=
-  L01 record ∧ Preprocesses.recorded record.artifact
+  R0 record ∧ Preprocesses.recorded record.artifact
   ∧ DigestMatches record ∧ Preprocesses.parsed record ∧ Preprocesses.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1041,7 +1041,7 @@ end Splits
 /-! ### 定義 -/
 /-- データセット X を、関数 F で分割し、訓練データ Y₁ とテストデータ Y₂ を得る。 -/
 abbrev Splits (record : Record) (X : List ObservedValue) (F : DeclaredSplit) (Y₁ Y₂ : List ObservedValue) : Prop :=
-  L01 record ∧ Splits.recorded record.artifact
+  R0 record ∧ Splits.recorded record.artifact
   ∧ DigestMatches record ∧ Splits.parsed record ∧ Splits.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1076,7 +1076,7 @@ end DownloadsModel
 /-! ### 定義 -/
 /-- モデル M をダウンロードし、ファイル Z を得る。 -/
 abbrev DownloadsModel (record : Record) (M : DeclaredModel) (Z : ObservedFile) : Prop :=
-  L01 record ∧ DownloadsModel.recorded record.artifact
+  R0 record ∧ DownloadsModel.recorded record.artifact
   ∧ DigestMatches record ∧ DownloadsModel.parsed record ∧ DownloadsModel.converted record
   ∧ DownloadsModel.inRecord record Z ∧ DownloadsModel.declaredInRecord record M ∧ DownloadsModel.checksumMatches record M
 
@@ -1105,7 +1105,7 @@ end InitializesModel
 /-! ### 定義 -/
 /-- 関数 F でモデルを初期化し、モデル M を得る（重みを読む場合は、ファイル Z から）。 -/
 abbrev InitializesModel (record : Record) (F : DeclaredInitialize) (Z : Option ObservedFile) (M : ObservedValue) : Prop :=
-  L01 record ∧ InitializesModel.recorded record.artifact
+  R0 record ∧ InitializesModel.recorded record.artifact
   ∧ DigestMatches record ∧ InitializesModel.parsed record ∧ InitializesModel.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1154,7 +1154,7 @@ end Trains
 /-! ### 定義 -/
 /-- モデル M を、データ D で、関数 F（設定値 θ）で学習し、モデル M′ を得る。 -/
 abbrev Trains (record : Record) (M : ObservedValue) (D : List ObservedValue) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) (M' : ObservedValue) : Prop :=
-  L01 record ∧ Trains.recorded record.artifact
+  R0 record ∧ Trains.recorded record.artifact
   ∧ DigestMatches record ∧ Trains.parsed record ∧ Trains.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1200,7 +1200,7 @@ end SelectsModel
 /-! ### 定義 -/
 /-- 試行の集まり Θ から、関数 F でモデルを選択し、モデル M を得る。 -/
 abbrev SelectsModel (record : Record) (Θ : List ObservedValue) (F : DeclaredSelection) (M : ObservedValue) : Prop :=
-  L01 record ∧ SelectsModel.recorded record.artifact
+  R0 record ∧ SelectsModel.recorded record.artifact
   ∧ DigestMatches record ∧ SelectsModel.parsed record ∧ SelectsModel.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1243,7 +1243,7 @@ end SavesAndLoadsModel
 /-! ### 定義 -/
 /-- モデル M を、関数 F で保存し、読み込み、モデル M′ を得る。 -/
 abbrev SavesAndLoadsModel (record : Record) (M : ObservedValue) (F : DeclaredSaveLoad) (M' : ObservedValue) : Prop :=
-  L01 record ∧ SavesAndLoadsModel.recorded record.artifact
+  R0 record ∧ SavesAndLoadsModel.recorded record.artifact
   ∧ DigestMatches record ∧ SavesAndLoadsModel.parsed record ∧ SavesAndLoadsModel.converted record
   ∧ Specification.complete record F.save.specification ∧ Specification.codeAtLocation record F.save.specification
   ∧ Specification.typesCorrespond record F.save.specification ∧ Specification.rangesMatch record F.save.specification
@@ -1285,7 +1285,7 @@ end Infers
 /-! ### 定義 -/
 /-- モデル M で、データ D を、関数 F で推論し、予測値 Ŷ を得る。 -/
 abbrev Infers (record : Record) (M : ObservedValue) (D : List ObservedValue) (F : DeclaredInference) (Yhat : List ObservedValue) : Prop :=
-  L01 record ∧ Infers.recorded record.artifact
+  R0 record ∧ Infers.recorded record.artifact
   ∧ DigestMatches record ∧ Infers.parsed record ∧ Infers.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1359,7 +1359,7 @@ end RunsInferenceServer
 /-! ### 定義 -/
 /-- 推論サーバー H で、ファイル Z のモデルを動かす。 -/
 abbrev RunsInferenceServer (record : Record) (H : DeclaredInferenceServer) (Z : ObservedFile) : Prop :=
-  L01 record
+  R0 record
   ∧ RunsInferenceServer.archiveRecorded record.artifact ∧ RunsInferenceServer.executionRecorded record.artifact
   ∧ RunsInferenceServer.parallelismRecorded record.artifact ∧ RunsInferenceServer.usageRecorded record.artifact
   ∧ RunsInferenceServer.maxMemoryRecorded record.artifact ∧ RunsInferenceServer.answerRecorded record.artifact
@@ -1399,7 +1399,7 @@ end CreatesPrompts
 /-! ### 定義 -/
 /-- データ D から、関数 F で、プロンプト P を作る。 -/
 abbrev CreatesPrompts (record : Record) (D : List ObservedValue) (F : DeclaredPromptCreation) (P : List ObservedValue) : Prop :=
-  L01 record ∧ CreatesPrompts.recorded record.artifact
+  R0 record ∧ CreatesPrompts.recorded record.artifact
   ∧ DigestMatches record ∧ CreatesPrompts.parsed record ∧ CreatesPrompts.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1471,7 +1471,7 @@ end CallsLlm
 /-! ### 定義 -/
 /-- プロンプト P を、関数 F で、LLM（モデル M、設定値 θ）に送り、レスポンス A を受け取る。 -/
 abbrev CallsLlm (record : Record) (P : List ObservedValue) (F : DeclaredLlmCall) (M : String) (θ : DeclaredLlmSettings) (A : List ObservedValue) : Prop :=
-  L01 record ∧ CallsLlm.recorded record.artifact ∧ CallsLlm.exchangesRecorded record.artifact ∧ CallsLlm.connectionsOnlyRelay record F
+  R0 record ∧ CallsLlm.recorded record.artifact ∧ CallsLlm.exchangesRecorded record.artifact ∧ CallsLlm.connectionsOnlyRelay record F
   ∧ DigestMatches record ∧ CallsLlm.parsed record ∧ CallsLlm.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1514,7 +1514,7 @@ end ExtractsOutputs
 /-! ### 定義 -/
 /-- LLM のレスポンス A から、関数 F で、出力 O を取り出す。 -/
 abbrev ExtractsOutputs (record : Record) (A : List ObservedValue) (F : DeclaredExtract) (O : List ObservedValue) : Prop :=
-  L01 record ∧ ExtractsOutputs.recorded record.artifact
+  R0 record ∧ ExtractsOutputs.recorded record.artifact
   ∧ DigestMatches record ∧ ExtractsOutputs.parsed record ∧ ExtractsOutputs.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1567,7 +1567,7 @@ end ComputesMetric
 /-! ### 定義 -/
 /-- 予測値 Ŷ と正解 Y から、関数 F で評価指標を計算し、値 V を得る。 -/
 abbrev ComputesMetric (record : Record) (Yhat Y : List ObservedValue) (F : DeclaredEvaluate) (V : List ObservedValue) : Prop :=
-  L01 record ∧ ComputesMetric.recorded record.artifact ∧ ComputesMetric.valuesOutput record F V
+  R0 record ∧ ComputesMetric.recorded record.artifact ∧ ComputesMetric.valuesOutput record F V
   ∧ DigestMatches record ∧ ComputesMetric.parsed record ∧ ComputesMetric.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1615,7 +1615,7 @@ end Aggregates
 /-! ### 定義 -/
 /-- 評価指標の値の集まり V を、関数 F で集計し、集計値 G を得る。 -/
 abbrev Aggregates (record : Record) (V : List ObservedValue) (F : DeclaredAggregate) (G : ObservedValue) : Prop :=
-  L01 record ∧ Aggregates.recorded record.artifact ∧ Aggregates.valueOutput record F G
+  R0 record ∧ Aggregates.recorded record.artifact ∧ Aggregates.valueOutput record F G
   ∧ DigestMatches record ∧ Aggregates.parsed record ∧ Aggregates.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1651,7 +1651,7 @@ end EvaluatesStatistically
 /-! ### 定義 -/
 /-- 評価指標の値の集まり V を、関数 F で統計的に評価し、結果 B を得る。 -/
 abbrev EvaluatesStatistically (record : Record) (V : List ObservedValue) (F : DeclaredStatisticalEvaluation) (B : ObservedValue) : Prop :=
-  L01 record ∧ EvaluatesStatistically.recorded record.artifact
+  R0 record ∧ EvaluatesStatistically.recorded record.artifact
   ∧ DigestMatches record ∧ EvaluatesStatistically.parsed record ∧ EvaluatesStatistically.converted record
   ∧ Specification.complete record F.function.specification ∧ Specification.codeAtLocation record F.function.specification
   ∧ Specification.typesCorrespond record F.function.specification ∧ Specification.rangesMatch record F.function.specification
@@ -1692,7 +1692,7 @@ end RetrievesLiterature
 /-! ### 定義 -/
 /-- AIRAS の検索の MCP ツールから、文献 L を取得する。 -/
 abbrev RetrievesLiterature (record : Record) (L : DeclaredLiterature) : Prop :=
-  L01 record ∧ RetrievesLiterature.searchRecorded ∧ RetrievesLiterature.recorded record.artifact
+  R0 record ∧ RetrievesLiterature.searchRecorded ∧ RetrievesLiterature.recorded record.artifact
   ∧ DigestMatches record ∧ RetrievesLiterature.parsed record ∧ RetrievesLiterature.converted record
   ∧ RetrievesLiterature.sourceMatches record L ∧ RetrievesLiterature.checksumMatches record L
   ∧ RetrievesLiterature.logIntact record ∧ RetrievesLiterature.inSearchResults record L
@@ -1720,7 +1720,7 @@ end RefersToEntry
 /-! ### 定義 -/
 /-- 文献 L の記載 Q を参照する。 -/
 abbrev RefersToEntry (record : Record) (L : DeclaredLiterature) (Q : DeclaredEntry) : Prop :=
-  L01 record ∧ RefersToEntry.contentMatches record L Q ∧ RefersToEntry.headersMatch record L Q
+  R0 record ∧ RefersToEntry.contentMatches record L Q ∧ RefersToEntry.headersMatch record L Q
   ∧ RefersToEntry.sentenceSupportsMeaning record Q ∧ RefersToEntry.figureRead Q
 
 /-! ## 文献の利用 -/
@@ -1758,7 +1758,7 @@ end UsesEntry
 /-! ### 定義 -/
 /-- 参照した記載 Q を、用途 U に使う。 -/
 abbrev UsesEntry (record : Record) (Q : DeclaredEntry) (U : DeclaredUse) : Prop :=
-  L01 record ∧ UsesEntry.comparisonBasisMatches record Q U ∧ UsesEntry.sourceMatches record Q U
+  R0 record ∧ UsesEntry.comparisonBasisMatches record Q U ∧ UsesEntry.sourceMatches record Q U
   ∧ UsesEntry.settingMatches Q U ∧ UsesEntry.definitionFollowed record Q U ∧ UsesEntry.claimSupported record Q U
   ∧ UsesEntry.declarationsDifferOnly record Q U ∧ UsesEntry.codeDiffersOnly record Q U
 
@@ -1792,7 +1792,7 @@ end WritesPaper
 /-! ### 定義 -/
 /-- 判定の結果 J（ターゲット主張の Lean の式、値、判定）から、論文 W を作る。 -/
 abbrev WritesPaper (record : Record) (J : JudgedTargetClaims) (W : DeclaredPaper) : Prop :=
-  L01 record ∧ WritesPaper.builtFromJudgedCommit record J W ∧ WritesPaper.sentencesPointToNodes record
+  R0 record ∧ WritesPaper.builtFromJudgedCommit record J W ∧ WritesPaper.sentencesPointToNodes record
   ∧ WritesPaper.embeddedValuesMatch record ∧ WritesPaper.noWrittenNumbers record ∧ WritesPaper.judgedSame record
   ∧ WritesPaper.mainClaimStated record W ∧ WritesPaper.falseNodesNegated record ∧ WritesPaper.mainNotRewritten record
 

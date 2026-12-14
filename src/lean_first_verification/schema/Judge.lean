@@ -4,7 +4,7 @@ import MlReliabilityConditions
 
 - ターゲット主張のファイル（モジュール TargetClaims と、論文の主張の PaperClaims）の定義のうち、名前が C と数字のもの（C3 など）は C、ほかは T。
   C は、ML研究の信頼性条件の定義に、この研究の引数を渡した命題。定義を開いて、その「かつ」の項（R）を子にする。T は、展開して「かつ」の項に分ける。
-- L01 も、展開して「かつ」の項に分ける。
+- commit の条件（R0）も、展開して「かつ」の項に分ける。R0 は R で、子を持つ。
 - それ以外の項は、信頼性条件の行（R）か、論理・数学の式（math。Lean の標準ライブラリの記号で始まる項。名前は式そのもの）。
   R と式は、決定手続き（Decidable）で真偽を計算する。中身の無い記号（公理の行）に行き着く R は、公理とする。
 - 節の判定: 偽の子があれば偽。決まらない子があれば決まらない。ほかは真（公理の子があれば、公理に頼る真）。 -/
@@ -107,13 +107,13 @@ def isLibraryConstant (name : Name) : MetaM Bool := do
   let some index := env.getModuleIdxFor? name | return false
   return [`Init, `Std, `Lean, `Mathlib].contains env.header.moduleNames[index.toNat]!.getRoot
 
-/-- 展開して分ける節か。ターゲット主張のファイルの C と T、L01。 -/
+/-- 展開して分ける節か。ターゲット主張のファイルの C と T、commit の条件（R0）。 -/
 def nodeKind (name : Name) : MetaM (Option String) := do
   let env ← getEnv
   if let some index := env.getModuleIdxFor? name then
     if env.header.moduleNames[index.toNat]! ∈ [`TargetClaims, `PaperClaims] then
       return some (if isClaimName name then "C" else "T")
-  return if name == ``MlReliabilityConditions.L01 then some "L01" else none
+  return if name == ``MlReliabilityConditions.R0 then some "R" else none
 
 unsafe def judge (e : Expr) : MetaM Node := do
   let some head := e.getAppFn.constName? | judgeLeaf (toString (← ppExpr e)) "math" e

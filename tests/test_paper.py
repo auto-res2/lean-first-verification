@@ -37,7 +37,7 @@ def test_value_text_and_node_paths():
 
 def test_tree_definitions():
     tree = {"name": "T0", "kind": "T", "children": [
-        {"name": "C1", "kind": "C", "definition": "CallsLlm", "children": [{"name": "L01", "kind": "L01", "children": []}]},
+        {"name": "C1", "kind": "C", "definition": "CallsLlm", "children": [{"name": "R0", "kind": "R", "children": []}]},
         {"name": "T1", "kind": "T", "children": [{"name": "C2", "kind": "C", "definition": "WritesPaper", "children": []}]}]}
     assert paper.tree_definitions(tree) == {"CallsLlm", "WritesPaper"}
 
