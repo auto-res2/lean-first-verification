@@ -106,6 +106,9 @@ def lean_literal(type_: str, value) -> str:
     if type_ == "ℚ":
         fraction = Fraction(value)
         return f"({fraction.numerator} / {fraction.denominator} : ℚ)"
+    # Lean の × は List や Option より弱く結びつく（List A × B は (List A) × B）ので、先に分ける
+    if " × " in type_ and len(parts := _split(type_, " × ")) > 1:
+        return "(" + ", ".join(lean_literal(part, item) for part, item in zip(parts, value)) + ")"
     if type_.startswith("Option "):
         return "none" if value is None else f"(some {lean_literal(type_[len('Option '):], value)})"
     if type_.startswith("List "):
@@ -114,8 +117,6 @@ def lean_literal(type_: str, value) -> str:
         # 長い並びの字面は、Lean の展開が深くなるので、短い並びをつなぐ
         chunks = ["[" + ", ".join(items[start:start + LIST_CHUNK]) + "]" for start in range(0, len(items), LIST_CHUNK)] or ["[]"]
         return chunks[0] if len(chunks) == 1 else "(" + " ++ ".join(chunks) + ")"
-    if " × " in type_ and len(parts := _split(type_, " × ")) > 1:
-        return "(" + ", ".join(lean_literal(part, item) for part, item in zip(parts, value)) + ")"
     fields = STRUCTURES[type_]
     return "{ " + ", ".join(f"{name} := {lean_literal(field_type, value[name])}" for name, field_type in fields) + " }"
 
@@ -233,6 +234,7 @@ class Builder:
             "parallelism": usage["configured"],
             "sampledUsage": usage["sampled"],
             "maxMemoryMebibytes": usage["final"]["maxMemoryMebibytes"],
+            "remoteRun": None,
             "code": self.json("code.json"),
             "datasetDownloads": [{key: entry[key] for key, _ in STRUCTURES["ObservedDatasetFile"]} for entry in prepared],
             "modelDownloads": [{"location": server["model"]["location"], "checksum": server["model"]["checksum"]}] if server else [],
@@ -251,7 +253,7 @@ class Builder:
             "experimentRunCount": experiment_runs,
             "runValueChecks": self.run_value_checks(calls, metrics, experiment_runs),
             "agentLog": self.agent_log(prepared),
-            "rows": [], "modelStructures": [], "trainingChecks": [], "trialScores": [], "saveEpochs": [], "modelStates": [], "selectiveChecks": [],
+            "rows": [], "modelStructures": [], "trainingChecks": [], "interactionChecks": [], "trialScores": [], "saveEpochs": [], "modelStates": [], "selectiveChecks": [],
             "paperCheck": EMPTY_PAPER_CHECK, "paperJudgements": [],
             "literatureDownloads": [{"source": entry["source"], "checksum": entry["checksum"]} for entry in self.json("literature.json")]
             if "literature.json" in self.names else [],
@@ -415,10 +417,10 @@ class Builder:
             check = checks.setdefault(call["function"], {"template": template, "placeholder": placeholder, "pairs": [], "mismatched": []})
             texts = [text for key, value in arguments.items() if key not in ("template", "placeholder") for text in _text_values(value)]
             for data, prompt in zip(call["arguments"], call["writes"]):
-                check["pairs"].append((data, prompt))
+                check["pairs"].append(([data], prompt))
                 written = self.file_text(prompt["location"])
                 if written is None or not any(written == template.replace(placeholder, text) for text in texts):
-                    check["mismatched"].append((data, prompt))
+                    check["mismatched"].append(([data], prompt))
         return list(checks.values())
 
     def extraction_checks(self, calls: list[dict], raw: list[dict]) -> list[dict]:

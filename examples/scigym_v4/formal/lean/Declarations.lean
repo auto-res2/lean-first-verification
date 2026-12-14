@@ -303,7 +303,7 @@ def scigymSmall : DeclaredDataset :=
 -- データセットを読み込む関数。正解（truth_xml、truth_sedml）は、同じ行にある。テストデータは、データセットの場所
 def loadScigym : DeclaredLoad :=
   { function := { name := "scigym_steps.load_scigym", specification := "loadScigymSpec", settings := [("path", json "data/small.parquet")] }
-    callCount := 1
+    callCount := .exactly 1
     features := ["folder_name", "partial"]
     targets := ["truth_xml", "truth_sedml"]
     answerFile := none
@@ -329,7 +329,8 @@ def env : DeclaredHardwareAndOs :=
         gpuNames := []
         nodeCount := 1 }
     memoryUsageLimitMebibytes := 4096
-    parallelism := { threadCount := 8, processCount := 4, gpuCount := 0 } }
+    parallelism := { threadCount := 8, processCount := 4, gpuCount := 0 }
+    remote := false }
 
 -- コードと依存ライブラリ（uv.lock のとおり）
 def code : DeclaredCode :=
@@ -499,7 +500,7 @@ def proposed : DeclaredPromptCreation :=
   { function := { name := "scigym_steps.create_prompt_proposed", specification := "createPromptProposedSpec",
                   settings := [("template", json Specifications.PROPOSED_TEMPLATE), ("placeholder", json Specifications.PLACEHOLDER),
                                ("prompt_folder", json "results/proposed/prompts")] }
-    promptWrites := { folder := "results/proposed/prompts", functions := [("scigym_steps.create_prompt_proposed", 137)] }
+    promptWrites := { folder := "results/proposed/prompts", functions := [("scigym_steps.create_prompt_proposed", .exactly 137)] }
     template := some { template := Specifications.PROPOSED_TEMPLATE, placeholder := Specifications.PLACEHOLDER } }
 
 -- 提案の枝で、LLM を呼ぶ関数
@@ -516,20 +517,20 @@ def llmP : DeclaredLlmCall :=
                   ("repeat_penalty", "1.0"),
                   ("seed", "0"),
                   ("timeout_seconds", "1800")] }
-    promptReads := { folder := "results/proposed/prompts", functions := [("scigym_steps.ask_proposed", 137)] }
-    responseWrites := { folder := "results/proposed/responses", functions := [("scigym_steps.ask_proposed", 137)] }
+    promptReads := { folder := "results/proposed/prompts", functions := [("scigym_steps.ask_proposed", .exactly 137)] }
+    responseWrites := { folder := "results/proposed/responses", functions := [("scigym_steps.ask_proposed", .exactly 137)] }
     endpoint := "http://127.0.0.1:18081/v1/chat/completions"
     connections := [("127.0.0.1", 18080)]
-    requestCount := 137 }
+    requestCount := .exactly 137 }
 
 -- 提案の枝で、レスポンスから出力（反応の要素）を取り出す関数
 def extractP : DeclaredExtract :=
   { function := { name := "scigym_steps.extract_proposed", specification := "extractProposedSpec",
                   settings := [("output_folder", json "results/proposed/outputs"), ("block_pattern", json Specifications.BLOCK_PATTERN),
                                ("element_pattern", json Specifications.ELEMENT_PATTERN)] }
-    responseReads := { folder := "results/proposed/responses", functions := [("scigym_steps.extract_proposed", 137)] }
-    outputWrites := { folder := "results/proposed/outputs", functions := [("scigym_steps.extract_proposed", 137)] }
-    outputCount := 137 }
+    responseReads := { folder := "results/proposed/responses", functions := [("scigym_steps.extract_proposed", .exactly 137)] }
+    outputWrites := { folder := "results/proposed/outputs", functions := [("scigym_steps.extract_proposed", .exactly 137)] }
+    outputCount := .exactly 137 }
 
 -- 提案の枝で、問題ごとに STE を計算する関数
 def steP : DeclaredEvaluate :=
@@ -557,7 +558,7 @@ def baseline : DeclaredPromptCreation :=
   { function := { name := "scigym_steps.create_prompt_baseline", specification := "createPromptBaselineSpec",
                   settings := [("template", json Specifications.BASELINE_TEMPLATE), ("placeholder", json Specifications.PLACEHOLDER),
                                ("prompt_folder", json "results/baseline/prompts")] }
-    promptWrites := { folder := "results/baseline/prompts", functions := [("scigym_steps.create_prompt_baseline", 137)] }
+    promptWrites := { folder := "results/baseline/prompts", functions := [("scigym_steps.create_prompt_baseline", .exactly 137)] }
     template := some { template := Specifications.BASELINE_TEMPLATE, placeholder := Specifications.PLACEHOLDER } }
 
 -- ベースラインの枝で、LLM を呼ぶ関数
@@ -574,20 +575,20 @@ def llmB : DeclaredLlmCall :=
                   ("repeat_penalty", "1.0"),
                   ("seed", "0"),
                   ("timeout_seconds", "1800")] }
-    promptReads := { folder := "results/baseline/prompts", functions := [("scigym_steps.ask_baseline", 137)] }
-    responseWrites := { folder := "results/baseline/responses", functions := [("scigym_steps.ask_baseline", 137)] }
+    promptReads := { folder := "results/baseline/prompts", functions := [("scigym_steps.ask_baseline", .exactly 137)] }
+    responseWrites := { folder := "results/baseline/responses", functions := [("scigym_steps.ask_baseline", .exactly 137)] }
     endpoint := "http://127.0.0.1:18081/v1/chat/completions"
     connections := [("127.0.0.1", 18080)]
-    requestCount := 137 }
+    requestCount := .exactly 137 }
 
 -- ベースラインの枝で、レスポンスから出力（反応の要素）を取り出す関数
 def extractB : DeclaredExtract :=
   { function := { name := "scigym_steps.extract_baseline", specification := "extractBaselineSpec",
                   settings := [("output_folder", json "results/baseline/outputs"), ("block_pattern", json Specifications.BLOCK_PATTERN),
                                ("element_pattern", json Specifications.ELEMENT_PATTERN)] }
-    responseReads := { folder := "results/baseline/responses", functions := [("scigym_steps.extract_baseline", 137)] }
-    outputWrites := { folder := "results/baseline/outputs", functions := [("scigym_steps.extract_baseline", 137)] }
-    outputCount := 137 }
+    responseReads := { folder := "results/baseline/responses", functions := [("scigym_steps.extract_baseline", .exactly 137)] }
+    outputWrites := { folder := "results/baseline/outputs", functions := [("scigym_steps.extract_baseline", .exactly 137)] }
+    outputCount := .exactly 137 }
 
 -- ベースラインの枝で、問題ごとに STE を計算する関数
 def steB : DeclaredEvaluate :=

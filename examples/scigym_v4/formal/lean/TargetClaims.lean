@@ -33,7 +33,7 @@ def dataset (record : Record) : List ObservedValue := returnedOf record loadScig
 def C1 (record : Record) : Prop := DownloadsDataset record scigymSmall (datasetFileOf record scigymSmall.location)
 
 -- ダウンロードしたファイルを、関数 loadScigym で読み込み、データセットを得る
-def C2 (record : Record) : Prop := LoadsDataset record (datasetFileOf record scigymSmall.location) loadScigym (dataset record)
+def C2 (record : Record) : Prop := LoadsDataset record [datasetFileOf record scigymSmall.location] loadScigym [dataset record]
 
 -- 計算環境 env を使用する
 def C3 (record : Record) : Prop := UsesEnvironment record env
@@ -48,7 +48,7 @@ def C5 (record : Record) : Prop := DownloadsModel record model (modelFileOf reco
 def C6 (record : Record) : Prop := RunsInferenceServer record server (modelFileOf record model.location)
 
 -- データセットの各問題から、関数 proposed で、提案のひな形のプロンプトを作る
-def C7 (record : Record) : Prop := CreatesPrompts record (dataset record) proposed (writtenOf record proposed.function.name)
+def C7 (record : Record) : Prop := CreatesPrompts record ((dataset record).map ([·])) [] proposed (writtenOf record proposed.function.name)
 
 -- 提案のひな形のプロンプトを、関数 llmP で、LLM（モデル servedModel、設定値 settings）に送り、レスポンスを受け取る
 def C8 (record : Record) : Prop :=
@@ -64,10 +64,10 @@ def C10 (record : Record) : Prop :=
 
 -- 提案のひな形の STE を、関数 meanP で、単純平均する
 def C11 (record : Record) : Prop :=
-  Aggregates record (firstReturnedOf record steP.function.name) meanP (aggregateOf record meanP.function.name)
+  Aggregates record [firstReturnedOf record steP.function.name] meanP [aggregateOf record meanP.function.name]
 
 -- データセットの各問題から、関数 baseline で、ベースラインのひな形のプロンプトを作る
-def C12 (record : Record) : Prop := CreatesPrompts record (dataset record) baseline (writtenOf record baseline.function.name)
+def C12 (record : Record) : Prop := CreatesPrompts record ((dataset record).map ([·])) [] baseline (writtenOf record baseline.function.name)
 
 -- ベースラインのひな形のプロンプトを、関数 llmB で、LLM（モデル servedModel、設定値 settings）に送り、レスポンスを受け取る
 def C13 (record : Record) : Prop :=
@@ -83,7 +83,7 @@ def C15 (record : Record) : Prop :=
 
 -- ベースラインのひな形の STE を、関数 meanB で、単純平均する
 def C16 (record : Record) : Prop :=
-  Aggregates record (firstReturnedOf record steB.function.name) meanB (aggregateOf record meanB.function.name)
+  Aggregates record [firstReturnedOf record steB.function.name] meanB [aggregateOf record meanB.function.name]
 
 -- 文献 scigymPaper を取得する
 def C17 (record : Record) : Prop := RetrievesLiterature record scigymPaper
