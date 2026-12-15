@@ -209,3 +209,34 @@ def test_exchanges_go_to_the_calls_that_read_the_prompt_and_wrote_the_response()
              {"function": "b.ask", "reads": [value("p")], "writes": [value("b")]},
              {"function": "b.prompt", "reads": [value("p"), value("b")], "writes": [value("q")]}]
     assert [exchange["function"] for exchange in builder.exchanges(calls, [], None)] == ["a.ask", "b.ask", "b.ask"]
+
+
+def judged_node(name, kind, verdict, children=()):
+    return {"name": name, "kind": kind, "verdict": verdict, "reason": "", "definition": "", "counterexamples": [], "children": list(children)}
+
+
+def test_each_claim_is_judged_once_and_put_into_every_place_of_the_tree(monkeypatch):
+    tree = judged_node("T0", "T", "true", [judged_node("T1", "T", "true", [judged_node("C1", "C", "pending"), judged_node("C2", "C", "pending")]),
+                                           judged_node("T2", "T", "true", [judged_node("C2", "C", "pending"), judged_node("x < y", "math", "true")])])
+    claims = {"C1": judged_node("C1", "C", "true", [judged_node("R1", "R", "true")]),
+              "C2": judged_node("C2", "C", "false", [judged_node("R2", "R", "false")])}
+    commands = []
+
+    def lean_judge(lean, path, command, module):
+        commands.append(command)
+        return tree if command.startswith("#judgeTree") else claims[command.split()[1]]
+
+    monkeypatch.setattr(record.subprocess, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(record, "_lean_judge", lean_judge)
+    judged = record.judge("T0")
+    assert sorted(commands) == ["#judge C1 Values.record", "#judge C2 Values.record", "#judgeTree T0 Values.record"]
+    assert [judged["verdict"], *(child["verdict"] for child in judged["children"])] == ["false", "false", "false"]
+    first, second = judged["children"][0]["children"][1], judged["children"][1]["children"][0]
+    assert first["children"] == second["children"] == claims["C2"]["children"] and "seconds" in second
+    assert judged["children"][1]["children"][1] == judged_node("x < y", "math", "true")
+
+
+def test_a_node_with_an_undetermined_child_and_no_false_child_is_undetermined():
+    tree = judged_node("T0", "T", "true", [judged_node("C1", "C", "pending"), judged_node("C2", "C", "pending")])
+    claims = {"C1": judged_node("C1", "C", "true"), "C2": judged_node("C2", "C", "undetermined")}
+    assert record._filled(tree, claims)["verdict"] == "undetermined"

@@ -8,7 +8,11 @@ import MlReliabilityConditions
 - それ以外の項は、信頼性条件の行（R）か、論理・数学の式（math。Lean の標準ライブラリの記号で始まる項。名前は式そのもの）。
   R と式は、決定手続き（Decidable）で真偽を計算する。中身の無い記号（公理の行）に行き着く R は、公理とする。
 - 節の判定: 偽の子があれば偽。決まらない子があれば決まらない。ほかは真（公理の子があれば、公理に頼る真）。
-- 偽の R の反例: 本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素の番号（入れ子なら、内側の番号も）。「かつ」なら、偽の項の反例。 -/
+- 偽の R の反例: 本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素の番号（入れ子なら、内側の番号も）。「かつ」なら、偽の項の反例。
+  「どの x ∈ L でも P x」は、L を先頭から 1 回なめて P を満たさない要素を集め、その有無で真偽を決める（真偽と反例を 1 回の計算で出す）。
+
+`#judgeTree T0 Values.record` は、C を開かずに、木の形だけを出す。C の判定は pending。C の外の項（T の式、commit の条件）は計算する。
+検証器は、これで C の名前を集め、C ごとに `#judge C3 Values.record` を別の Lean で同時に動かして、木にはめる。 -/
 
 open Lean Meta Elab Command
 
@@ -92,50 +96,65 @@ def memberList? (premise x : Expr) : Option Expr :=
   | (``Membership.mem, #[_, _, _, a, b]) => if b == x then some a else if a == x then some b else none
   | _ => none
 
-/-- 偽の R の反例。本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素の番号（入れ子なら、内側の番号も）。「かつ」なら、偽の項の反例。
-番号は、Values.lean の L の何番目か（1 から数える）。 -/
-unsafe def counterexamples (e : Expr) : MetaM (Array String) := do
-  let e ← whnfR e
-  if let (``And, #[a, b]) := e.getAppFnArgs then
-    let mut found := #[]
-    for part in [a, b] do
-      if (← decideProp part) matches .ok false then
-        found := found ++ (← counterexamples part)
-    return found
-  let .forallE name type body info := e | return #[]
+universe u
+
+/-- p を満たす要素の番号（0 から数える）。l を先頭から 1 回なめる。 -/
+def indicesWhere {α : Type u} (p : α → Bool) (l : List α) : List Nat :=
+  (l.foldl (fun (acc : List Nat × Nat) x => (if p x then acc.2 :: acc.1 else acc.1, acc.2 + 1)) ([], 0)).1.reverse
+
+mutual
+/-- 項の真偽と、偽なら反例を、1 回の計算で出す。決定手続きが無い、計算できないときは、その理由。
+- 「かつ」は、項ごとに計算する。反例は、偽の項の反例。
+- 「どの x ∈ L でも P x」は、P を満たさない L の要素を集める（everyMember?）。
+- ほかの形は、決定手続きで真偽だけを計算する。反例は出さない。 -/
+unsafe def evaluate (e : Expr) : MetaM (Except String (Bool × Array String)) := do
+  let unfolded ← whnfR e
+  if let (``And, #[a, b]) := unfolded.getAppFnArgs then
+    let left ← evaluate a
+    let right ← evaluate b
+    if let (.ok (l, leftFound), .ok (r, rightFound)) := (left, right) then
+      return .ok (l && r, (if l then #[] else leftFound) ++ (if r then #[] else rightFound))
+    -- 項のどれかが計算できなければ、全体を決定手続きで計算し、計算できた偽の項の反例を付ける
+    let found := [left, right].foldl (fun found part => match part with | .ok (false, more) => found ++ more | _ => found) (#[] : Array String)
+    return (← decideProp e).map (·, found)
+  let member ← try everyMember? unfolded catch _ => pure none
+  if let some result := member then
+    return .ok result
+  return (← decideProp e).map (·, #[])
+
+/-- 「どの x ∈ L でも P x」の真偽と反例。L を 1 回なめて P を満たさない要素の番号を集め、無ければ真。
+反例は、その要素が Values.lean の L の何番目か（1 から数える。入れ子なら、内側の番号も）。形が違う、決定手続きが無いときは none。 -/
+unsafe def everyMember? (e : Expr) : MetaM (Option (Bool × Array String)) := do
+  let .forallE name type body info := e | return none
   withLocalDecl name info type fun x => do
-    let .forallE _ premise rest _ := body.instantiate1 x | return #[]
-    if rest.hasLooseBVars then return #[]
-    let some list := memberList? premise x | return #[]
-    if list.containsFVar x.fvarId! then return #[]
-    let elementAt (i : Expr) : MetaM Expr := do
-      mkAppM ``List.getD #[list, i, ← mkAppOptM ``Inhabited.default #[type, none]]
-    let failing ← withLocalDeclD `i (mkConst ``Nat) fun i => do
-      let prop := rest.replaceFVar x (← elementAt i)
-      let inst ← synthInstance (mkApp (mkConst ``Decidable) prop)
-      let test ← mkLambdaFVars #[i] (mkApp (mkConst ``not) (mkApp2 (mkConst ``Decidable.decide) prop inst))
-      let indices ← mkAppM ``List.filter #[test, ← mkAppM ``List.range #[← mkAppM ``List.length #[list]]]
-      evalExpr (List Nat) (mkApp (mkConst ``List [Level.zero]) (mkConst ``Nat)) indices
+    let .forallE _ premise rest _ := body.instantiate1 x | return none
+    if rest.hasLooseBVars then return none
+    let some list := memberList? premise x | return none
+    if list.containsFVar x.fvarId! then return none
+    let inst ← synthInstance (mkApp (mkConst ``Decidable) rest)
+    let test ← mkLambdaFVars #[x] (mkApp (mkConst ``not) (mkApp2 (mkConst ``Decidable.decide) rest inst))
+    let failing ← evalExpr (List Nat) (mkApp (mkConst ``List [Level.zero]) (mkConst ``Nat)) (← mkAppM ``indicesWhere #[test, list])
     -- 外の段の要素の中の並びは、「その中」と書く
     let printed ← ppExpr list
     let shown := if list.isAppOf ``List.getD then "その中" else s!"{printed} "
     let mut found := #[]
     for i in failing.take counterexampleLimit do
-      let inner ← counterexamples (rest.replaceFVar x (← elementAt (mkNatLit i)))
+      let element ← mkAppM ``List.getD #[list, mkNatLit i, ← mkAppOptM ``Inhabited.default #[type, none]]
+      let inner := match (← evaluate (rest.replaceFVar x element)) with
+        | .ok (_, more) => more
+        | .error _ => #[]
       let here := s!"{shown}の {i + 1} 番目"
       found := found ++ (if inner.isEmpty then #[here] else inner.map (s!"{here}、" ++ ·))
     if failing.length > counterexampleLimit then
       found := found.push s!"{shown}の、ほか {failing.length - counterexampleLimit} 個"
-    return found
+    return some (failing.isEmpty, found)
+end
 
 unsafe def judgeLeaf (name : String) (kind : String) (e : Expr) : MetaM Node := do
-  match ← decideProp e with
-  | .ok result =>
-    -- 反例が取れなくても、判定は変えない
-    let mut found := #[]
-    unless result do
-      try found ← counterexamples e catch _ => pure ()
-    return { name, kind, verdict := if result then "true" else "false", reason := "", children := #[], counterexamples := found }
+  match ← evaluate e with
+  | .ok (result, found) =>
+    return { name, kind, verdict := if result then "true" else "false", reason := "", children := #[],
+             counterexamples := if result then #[] else found }
   | .error reason =>
     if ← vacuous e then return { name, kind, verdict := "true", reason := "その場合でない", children := #[] }
     if ← reachesOpaque e then return { name, kind, verdict := "axiom", reason := "", children := #[] }
@@ -168,7 +187,8 @@ def nodeKind (name : Name) : MetaM (Option String) := do
       return some (if isClaimName name then "C" else "T")
   return if name == ``MlReliabilityConditions.R0 then some "R" else none
 
-unsafe def judge (e : Expr) : MetaM Node := do
+/-- e の木の判定。openClaims が偽なら、C を開かずに判定を pending にする（木の形だけ）。 -/
+unsafe def judge (openClaims : Bool) (e : Expr) : MetaM Node := do
   let some head := e.getAppFn.constName? | judgeLeaf (toString (← ppExpr e)) "math" e
   if ← isLibraryConstant head then
     return ← judgeLeaf (toString (← ppExpr e)) "math" e
@@ -178,15 +198,17 @@ unsafe def judge (e : Expr) : MetaM Node := do
   | some "C" =>
     -- C は、信頼性条件の定義に引数を渡したもの。定義を開いて、その項を子にする
     let definition := (body.getAppFn.constName?.map shortName).getD ""
+    unless openClaims do
+      return { name, kind := "C", verdict := "pending", reason := "", children := #[], definition }
     let some inner ← unfold? body | judgeLeaf name "C" e
-    let children ← (conjuncts inner).toArray.mapM judge
+    let children ← (conjuncts inner).toArray.mapM (judge openClaims)
     return { name, kind := "C", verdict := combine children, reason := "", children, definition }
   | some kind =>
     let parts := conjuncts body
     -- 「かつ」でない T（値の比較など）は、それ自体を計算する
     if parts.length == 1 && kind == "T" && (← nodeKind' parts.head!).isNone then
       return ← judgeLeaf name "T" body
-    let children ← parts.toArray.mapM judge
+    let children ← parts.toArray.mapM (judge openClaims)
     return { name, kind, verdict := combine children, reason := "", children }
   | none => judgeLeaf name "R" e
 where
@@ -196,7 +218,13 @@ where
 
 elab "#judge " term:term : command => liftTermElabM do
   let e ← instantiateMVars (← Term.elabTerm term (some (mkSort .zero)))
-  let node ← unsafe judge e
+  let node ← unsafe judge true e
+  IO.println (node.toJson.compress)
+
+/-- 木の形だけを出す。C の判定は pending。 -/
+elab "#judgeTree " term:term : command => liftTermElabM do
+  let e ← instantiateMVars (← Term.elabTerm term (some (mkSort .zero)))
+  let node ← unsafe judge false e
   IO.println (node.toJson.compress)
 
 end Judge

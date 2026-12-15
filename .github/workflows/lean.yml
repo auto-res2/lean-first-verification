@@ -46,5 +46,13 @@ jobs:
           assert nodes["RunsInferenceServer.noTruncation"]["counterexamples"] == ["checkRecord.exchanges の 2 番目"], nodes
           assert [text for text in nodes["CallsWithinSeriesLimit"]["counterexamples"] if text.endswith("checkRecord.series の 2 番目")], nodes
           assert nodes["RunsInferenceServer.noCachedTokens"]["verdict"] == "true" and nodes["RunsInferenceServer.noCachedTokens"]["counterexamples"] == [], nodes
+          assert nodes["RunsInferenceServer.noTruncation"]["verdict"] == "false", nodes
+          both = next(node for name, node in nodes.items() if "∧" in name)
+          assert both["verdict"] == "false" and both["counterexamples"] == ["checkRecord.exchanges の 2 番目"], both
           '
         working-directory: examples/scigym_v4/formal/lean
+
+      # C ごとに並列に判定して木にはめた結果が、1 本の Lean で木全体を判定した結果と同じかを、小さな記録で確かめる
+      - name: 並列の判定を、1 本の判定と比べる
+        run: uv run --python 3.13 python "$GITHUB_WORKSPACE/tests/lean/compare_judges.py"
+        working-directory: examples/scigym_v4

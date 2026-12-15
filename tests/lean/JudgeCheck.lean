@@ -18,3 +18,4 @@ def checkRecord : Record :=
 #judge RunsInferenceServer.noTruncation checkRecord
 #judge CallsWithinSeriesLimit checkRecord "f" (some 1)
 #judge RunsInferenceServer.noCachedTokens checkRecord
+#judge RunsInferenceServer.noTruncation checkRecord ∧ RunsInferenceServer.noCachedTokens checkRecord
