@@ -201,8 +201,9 @@ def _new_peak() -> dict:
     return {"peakMemoryMebibytes": 0, "peakThreadCount": 0, "peakProcessCount": 0, "peakGpuProcessCount": 0, "peakGpuMemoryMebibytes": 0}
 
 
-def _sample(peak: dict, root: int, gpu_processes: dict[int, int]) -> None:
-    """そのプロセスの木の、今のメモリ使用量、スレッドの数、プロセスの数、GPU を使うプロセスの数、GPU のメモリ使用量（木の和）で、最大を更新する。"""
+def _sample(peak: dict, root: int, gpu_processes: dict[int, int]) -> int:
+    """そのプロセスの木の、今のメモリ使用量、スレッドの数、プロセスの数、GPU を使うプロセスの数、GPU のメモリ使用量（木の和）で、最大を更新する。
+    返すのは、同じ読み取りの、木で最大の VmHWM（KiB）。"""
     tree = _process_tree(root)
     statuses = [status for status in map(_status, tree) if "Threads" in status]
     memory = max((int(status.get("VmRSS", "0 kB").split()[0]) for status in statuses), default=0)
@@ -211,6 +212,7 @@ def _sample(peak: dict, root: int, gpu_processes: dict[int, int]) -> None:
     peak["peakProcessCount"] = max(peak["peakProcessCount"], len(statuses))
     peak["peakGpuProcessCount"] = max(peak["peakGpuProcessCount"], len(gpu_processes.keys() & set(tree)))
     peak["peakGpuMemoryMebibytes"] = max(peak["peakGpuMemoryMebibytes"], sum(gpu_processes.get(process, 0) for process in set(tree)))
+    return max((int(status.get("VmHWM", "0 kB").split()[0]) for status in statuses), default=0)
 
 
 def _run_and_monitor(command: list[str], environment: dict, watched: list[Path], watched_reads: list[Path], code_paths: list[str],
@@ -231,10 +233,10 @@ def _run_and_monitor(command: list[str], environment: dict, watched: list[Path],
             sys.exit("見張り役（OS の観測）が、起動できなかった")
         time.sleep(0.001)
     experiment = int(process_id_file.read_text())
-    peak, server_peak = _new_peak(), _new_peak()
+    peak, server_peak, high_water = _new_peak(), _new_peak(), 0
     while observer.poll() is None:
         gpu_processes = _gpu_processes()
-        _sample(peak, experiment, gpu_processes)
+        high_water = max(high_water, _sample(peak, experiment, gpu_processes))
         if server_process_id is not None:
             _sample(server_peak, server_process_id, gpu_processes)
         time.sleep(0.01)
@@ -242,8 +244,10 @@ def _run_and_monitor(command: list[str], environment: dict, watched: list[Path],
     environment_file.unlink()
     if observer.returncode != 0:
         sys.exit(f"実験のコマンドが失敗した: {command}")
-    # OS が持っている、実験のプロセスの最大のメモリ使用量（KiB）。見張り役が、終わる直前に読んで記録している
-    return {"final": {"maxMemoryMebibytes": math.ceil(json.loads(writes.read_text())["maxMemoryKibibytes"] / 1024)}, "sampled": peak}, server_peak
+    # OS が持っている、実験のプロセスの木の最大のメモリ使用量（KiB）。見張り役が、プロセスごとに終わる直前に読んだものと、実行中に読んだものの大きいほう。
+    # VmHWM は、メモリを madvise で手放すと、それまでの最大を残さないことがあるので、終わる直前の値だけでは、実行中に読んだ使用量より小さくなりうる
+    final = max(json.loads(writes.read_text())["maxMemoryKibibytes"], high_water)
+    return {"final": {"maxMemoryMebibytes": math.ceil(final / 1024)}, "sampled": peak}, server_peak
 
 
 def _parallelism_variables(parallelism: dict) -> dict[str, str]:

@@ -44,7 +44,7 @@
    - 書き込みを見る範囲は `outputs` と `watch_writes`、読み込みを見る範囲は `watch_reads`。
    - 関数を付ける範囲は、`code_paths`。
 7. 動いている間、10 ミリ秒ごとに、実験のプロセスの木を測り、最大を残す。メモリ（`VmRSS`）、スレッドの数、プロセスの数、GPU を使うプロセスの数、GPU のメモリ使用量（`nvidia-smi` の `used_memory` の、木の和）。
-   - 終了時の最大メモリは、見張り役が、実験のプロセスの木のプロセスごとに、終わる直前に OS から読み（`VmHWM`。[os_trace.md](os_trace.md)）、最大のものを取る。
+   - 終了時の最大メモリは、見張り役が、実験のプロセスの木のプロセスごとに、終わる直前に OS から読んだもの（`VmHWM`。[os_trace.md](os_trace.md)）と、実行中の測定で同じ status から読んだ木の `VmHWM` のうち、最大のもの。`VmHWM` は、メモリを madvise で手放すと、それまでの最大を残さないことがあり、終わる直前の値だけでは、実行中の使用量より小さくなりうる（RIKYU で、185 MiB と 189 MiB）。
    - どちらも `usage.json` に書く。宣言した並列数（`configured`）も一緒に書く。
    - 推論サーバーがあれば、そのプロセスの木も、同じ間隔で別に測る。実験が終わったら、サーバーを止め、`inference_server.json` と `inference_server.log` を書く。
 8. `environment.json` を書く。OS、カーネル、CPU、コアの数、メモリ、GPU。実験コードではなく、ここで測る。
