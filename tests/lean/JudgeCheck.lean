@@ -19,3 +19,14 @@ def checkRecord : Record :=
 #judge CallsWithinSeriesLimit checkRecord "f" (some 1)
 #judge RunsInferenceServer.noCachedTokens checkRecord
 #judge RunsInferenceServer.noTruncation checkRecord ∧ RunsInferenceServer.noCachedTokens checkRecord
+
+-- 内側の条件が、変数によらない式（系列の長さの並び [1, 2]）を使う。補助の定数にして 1 回だけ計算しても、順が 0 の呼び出しだけが偽
+#judge ∀ c ∈ checkRecord.calls, c.order ∈ checkRecord.series.map List.length
+
+-- その式は補助の定数に置き換わり、計算に渡す式の中に、系列（Record.series）が残らない
+open Lean Elab Term Meta in
+#eval show TermElabM Unit from do
+  let e ← instantiateMVars (← elabTermAndSynthesize (← `(fun (c : Call) => decide (c.order ∈ checkRecord.series.map List.length))) none)
+  let used := (← Judge.hoist e).getUsedConstants
+  IO.println (Json.mkObj [("name", Json.str "hoist"), ("hoisted", toJson (used.filter (`Judge.hoisted).isPrefixOf).size),
+                          ("seriesLeft", toJson (used.contains ``Record.series))]).compress

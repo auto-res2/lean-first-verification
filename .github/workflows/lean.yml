@@ -35,7 +35,7 @@ jobs:
         run: lake build Declarations TargetClaims Judge
         working-directory: examples/scigym_v4/formal/lean
 
-      # 偽の R の反例（何番目の要素か）が出るかを、小さな記録で確かめる
+      # 偽の R の反例（何番目の要素か）が出るか、変数によらない部分が補助の定数になるかを、小さな記録で確かめる
       - name: 判定の反例を確かめる
         run: |
           cp "$GITHUB_WORKSPACE/tests/lean/JudgeCheck.lean" .
@@ -49,6 +49,9 @@ jobs:
           assert nodes["RunsInferenceServer.noTruncation"]["verdict"] == "false", nodes
           both = next(node for name, node in nodes.items() if "∧" in name)
           assert both["verdict"] == "false" and both["counterexamples"] == ["checkRecord.exchanges の 2 番目"], both
+          inner = next(node for name, node in nodes.items() if "List.length" in name)
+          assert inner["verdict"] == "false" and inner["counterexamples"] == ["checkRecord.calls の 1 番目"], inner
+          assert nodes["hoist"]["hoisted"] >= 1 and not nodes["hoist"]["seriesLeft"], nodes["hoist"]
           '
         working-directory: examples/scigym_v4/formal/lean
 

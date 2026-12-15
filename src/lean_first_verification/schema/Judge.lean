@@ -10,6 +10,9 @@ import MlReliabilityConditions
 - 節の判定: 偽の子があれば偽。決まらない子があれば決まらない。ほかは真（公理の子があれば、公理に頼る真）。
 - 偽の R の反例: 本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素の番号（入れ子なら、内側の番号も）。「かつ」なら、偽の項の反例。
   「どの x ∈ L でも P x」は、L を先頭から 1 回なめて P を満たさない要素を集め、その有無で真偽を決める（真偽と反例を 1 回の計算で出す）。
+- 計算の前に、束縛変数（x など）の内側にあって、その変数によらない値の部分（例: P の中の、記録から作った並び）を、補助の定数に置き換える。
+  インタプリタは引数の無い定数を 1 回だけ計算するので、x ごとに同じ値を計算し直さない。定数は元の式そのものなので、真偽は変わらない。
+  置き換えは計算に渡す写しにだけ行い、反例の表示には元の式を使う。
 
 `#judgeTree T0 Values.record` は、C を開かずに、木の形だけを出す。C の判定は pending。C の外の項（T の式、commit の条件）は計算する。
 検証器は、これで C の名前を集め、C ごとに `#judge C3 Values.record` を別の Lean で同時に動かして、木にはめる。 -/
@@ -68,13 +71,58 @@ partial def reachesOpaque (e : Expr) : MetaM Bool := do
     | none => return false
   | none => return false
 
+/-- 補助の定数にする値か。関数、型、証明、記号 1 つ、数のリテラルは、置き換えない。 -/
+def worthHoisting (e : Expr) : MetaM Bool := do
+  unless e.isApp || e.isProj do return false
+  if e.hasFVar || e.hasMVar || e.hasLevelParam || e.isAppOf ``OfNat.ofNat then return false
+  try
+    let type ← whnfR (← inferType e)
+    if type.isForall || type.isSort then return false
+    return !(← isProp type)
+  catch _ => return false
+
+/-- e を値とする補助の定数（名前は e のハッシュ。同じ式には同じ定数）。作れない（コンパイルできない式など）ときは none。 -/
+def hoistedConstant? (e : Expr) : MetaM (Option Expr) := do
+  let name := Name.mkNum `Judge.hoisted e.hash.toNat
+  if let some info := (← getEnv).find? name then
+    return if info.value? == some e then some (mkConst name) else none
+  let state ← Meta.saveState
+  try
+    let type ← inferType e
+    -- native_decide の補助の定義（Lean.Meta.Native）と同じく、同期でコンパイルして、失敗をここで受ける
+    modifyEnv (markMeta · name)
+    let synchronous (options : Options) :=
+      Compiler.compiler.relaxedMetaCheck.set (Compiler.compiler.postponeCompile.set (Elab.async.set options false) false) true
+    withOptions synchronous do
+      addAndCompile (.defnDecl { name, levelParams := [], type, value := e, hints := .abbrev, safety := .safe })
+    return some (mkConst name)
+  catch _ =>
+    state.restore
+    return none
+
+/-- hoist の本体。inside は、束縛変数の内側か。 -/
+partial def hoistIn (inside : Bool) (e : Expr) : MetaM Expr := do
+  if inside && !e.hasLooseBVars && (← worthHoisting e) then
+    if let some constant ← hoistedConstant? e then return constant
+  match e with
+  | .app f a => return e.updateApp! (← hoistIn inside f) (← hoistIn inside a)
+  | .lam _ type body _ => return e.updateLambdaE! (← hoistIn inside type) (← hoistIn true body)
+  | .forallE _ type body _ => return e.updateForallE! (← hoistIn inside type) (← hoistIn true body)
+  | .letE _ type value body _ => return e.updateLetE! (← hoistIn inside type) (← hoistIn inside value) (← hoistIn true body)
+  | .mdata _ inner => return e.updateMData! (← hoistIn inside inner)
+  | .proj _ _ inner => return e.updateProj! (← hoistIn inside inner)
+  | _ => return e
+
+/-- e の中で、束縛変数の内側にあって、その変数によらない値の部分を、補助の定数に置き換える（いちばん大きな部分を 1 つの定数に）。 -/
+def hoist (e : Expr) : MetaM Expr := hoistIn false e
+
 unsafe def decideProp (e : Expr) : MetaM (Except String Bool) := do
   let instance? ← try some <$> synthInstance (mkApp (mkConst ``Decidable) e) catch _ => pure none
   match instance? with
   | none => return .error "決定手続きが無い"
   | some inst =>
     try
-      return .ok (← evalExpr Bool (mkConst ``Bool) (mkApp2 (mkConst ``Decidable.decide) e inst))
+      return .ok (← evalExpr Bool (mkConst ``Bool) (← hoist (mkApp2 (mkConst ``Decidable.decide) e inst)))
     catch error => return .error s!"計算できない: {← error.toMessageData.toString}"
 
 /-- 含意 p → q で、p が偽なら、真（その場合でないとき）。 -/
@@ -133,7 +181,7 @@ unsafe def everyMember? (e : Expr) : MetaM (Option (Bool × Array String)) := do
     if list.containsFVar x.fvarId! then return none
     let inst ← synthInstance (mkApp (mkConst ``Decidable) rest)
     let test ← mkLambdaFVars #[x] (mkApp (mkConst ``not) (mkApp2 (mkConst ``Decidable.decide) rest inst))
-    let failing ← evalExpr (List Nat) (mkApp (mkConst ``List [Level.zero]) (mkConst ``Nat)) (← mkAppM ``indicesWhere #[test, list])
+    let failing ← evalExpr (List Nat) (mkApp (mkConst ``List [Level.zero]) (mkConst ``Nat)) (← hoist (← mkAppM ``indicesWhere #[test, list]))
     -- 外の段の要素の中の並びは、「その中」と書く
     let printed ← ppExpr list
     let shown := if list.isAppOf ``List.getD then "その中" else s!"{printed} "
