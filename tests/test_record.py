@@ -1,4 +1,5 @@
 import gzip
+import hashlib
 import io
 import json
 import subprocess
@@ -193,3 +194,18 @@ def test_the_remote_run_takes_the_tree_of_the_declared_commit(stored, tmp_path, 
     assert builder.remote_run() == remote | {"declaredCodeChecksum": tree}
     stored({})
     assert record.Builder("r", "sanity").remote_run() is None
+
+
+def test_exchanges_go_to_the_calls_that_read_the_prompt_and_wrote_the_response():
+    builder = record.Builder.__new__(record.Builder)
+    line = lambda content: json.dumps({"request": {"model": "m", "messages": [{"role": "user", "content": "p"}]}, "status": 200,
+                                       "response": {"model": "m", "choices": [{"message": {"content": content}}]}})
+    builder.names = {"llm_exchanges.jsonl"}
+    builder.read = lambda path: ("\n".join([line(""), line(""), line("b")]) + "\n").encode()
+    value = lambda text: {"location": "f", "checksum": hashlib.sha256(text.encode()).hexdigest(), "number": None, "fields": []}
+    # 2 つの関数が、同じプロンプトに空のレスポンスを受け取った。会話をつなぐ関数（b.prompt）も、後で同じプロンプトを読む
+    calls = [{"function": "a.ask", "reads": [value("p")], "writes": [value("")]},
+             {"function": "b.ask", "reads": [value("p")], "writes": [value("")]},
+             {"function": "b.ask", "reads": [value("p")], "writes": [value("b")]},
+             {"function": "b.prompt", "reads": [value("p"), value("b")], "writes": [value("q")]}]
+    assert [exchange["function"] for exchange in builder.exchanges(calls, [], None)] == ["a.ask", "b.ask", "b.ask"]

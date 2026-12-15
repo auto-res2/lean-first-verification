@@ -469,9 +469,14 @@ class Builder:
         context_length = _context_length(server, config) if vllm else 0
         answer_lines = {line for entry in prepared for line in entry.get("testLineSha256s", [])}
         # 送った関数は、そのプロンプトを読み、そのレスポンスを書いた呼び出しの関数。会話をつなぐ関数が、後で同じプロンプトを読むことや、
-        # 別の関数が同じ中身のプロンプトを送ることがあるので、プロンプトだけでは決めない。合う呼び出しが無ければ、プロンプトを最初に読んだ呼び出しの関数
-        senders = {(read["checksum"], written["checksum"]): call["function"] for call in calls for read in call["reads"] for written in call["writes"]
-                   if read["checksum"] and written["checksum"]}
+        # 別の関数が同じ中身のプロンプトを送ることがあるので、プロンプトだけでは決めない。同じ組（同じプロンプトに空のレスポンスなど）が
+        # 何度もあれば、呼び出しの順に 1 つずつ割り当てる。合う呼び出しが無ければ、プロンプトを最初に読んだ呼び出しの関数
+        senders: dict[tuple[str, str], list[str]] = {}
+        for call in calls:
+            for read in call["reads"]:
+                for written in call["writes"]:
+                    if read["checksum"] and written["checksum"]:
+                        senders.setdefault((read["checksum"], written["checksum"]), []).append(call["function"])
         readers: dict[str, str] = {}
         for call in calls:
             for value in call["reads"]:
@@ -499,7 +504,8 @@ class Builder:
             content = github._content(response) if succeeded else ""
             prompt_checksum, response_checksum = _sha(prompt.encode()), _sha(content.encode()) if succeeded else EMPTY
             result.append({
-                "function": senders.get((prompt_checksum, response_checksum)) or readers.get(prompt_checksum, "(不明)"), "upstream": exchange.get("url", ""),
+                "function": matching.pop(0) if (matching := senders.get((prompt_checksum, response_checksum))) else readers.get(prompt_checksum, "(不明)"),
+                "upstream": exchange.get("url", ""),
                 "settings": sorted((key, json.dumps(value, ensure_ascii=False)) for key, value in request.items() if key != "messages"),
                 "prompt": prompt_checksum, "status": exchange["status"], "response": response_checksum,
                 "model": response.get("model", ""),
