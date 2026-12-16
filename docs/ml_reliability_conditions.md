@@ -1014,6 +1014,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | artifact への記録条件 | 論文の PDF は、判定の結果を置いた commit 以降で判定の結果を変えていない commit から workflow がビルドしたものである | GitHub | `WritesPaper.builtFromJudgedCommit` |
 | 工程間の一致の条件 | Lean に渡された論文の各文はツリーの節（T か C）を 1 つ指す | Lean | `WritesPaper.sentencesPointToNodes` |
 | 〃 | Lean に渡された論文に埋め込まれた値は判定の値のファイルの値と一致する | Lean | `WritesPaper.embeddedValuesMatch` |
+| 〃 | Lean に渡された論文の宣言の値は、どれも文が指す節の下の C が使う宣言のものである | Lean | `WritesPaper.declaredValuesBound` |
 | 〃 | Lean に渡された本文に埋め込み以外で書かれた数は 0 個である | Lean | `WritesPaper.noWrittenNumbers` |
 | 〃 | LLM as a judge は各文が指す節の意味のとおりに書かれていると判定した | LLM as a judge | `WritesPaper.judgedSame` |
 | チェリーピックの条件 | Lean に渡された論文の文にメインの主張を指す文がある | Lean | `WritesPaper.mainClaimStated` |

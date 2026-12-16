@@ -85,3 +85,24 @@ def test_declared_values_build(tmp_path, monkeypatch):
     # 開発用の版は、真も偽も黒。木に無い節だけ赤
     assert "\\csname color@T0/T6\\endcsname{black}" in review and "\\csname color@T0\\endcsname{black}" in review
     assert "\\csname color@T9\\endcsname{red}" in review
+
+
+def test_unbound_declared_values():
+    claims = """-- モデル model をダウンロードする（servedModel はここに書いても数えない）
+def C5 (record : Record) : Prop := DownloadsModel record model (modelFileOf record model.location)
+
+def C8 (record : Record) : Prop :=
+  CallsLlm record (writtenOf record proposed.function.name) llmP servedModel settings
+
+def T1 (record : Record) : Prop := C5 record ∧ C8 record
+"""
+    tree = {"name": "T0", "kind": "T", "verdict": "true", "children": [
+        {"name": "T1", "kind": "T", "verdict": "true", "children": [
+            {"name": "C5", "kind": "C", "verdict": "true", "children": [{"name": "R1", "kind": "R", "verdict": "true", "children": []}]},
+            {"name": "C8", "kind": "C", "verdict": "true", "children": []}]},
+        {"name": "C5", "kind": "C", "verdict": "true", "children": []}]}
+    pointed = [("版は \\decl{model.revision}。", "T0/T1/C5", False), ("モデルは \\decl{servedModel}。", "T0/T1/C5", False),
+               ("モデルは \\decl{servedModel}、設定は \\decl{settings.seed}。", "T0/T1", False), ("\\decl{model.location}。", "T0/C5", False),
+               ("関数は \\decl{function.name}。", "T0/T1/C8", False), ("\\decl{model.revision}。", "T9", False)]
+    assert paper.unbound_declared_values(pointed, tree, claims) == [
+        ("モデルは \\decl{servedModel}。", "servedModel"), ("関数は \\decl{function.name}。", "function.name"), ("\\decl{model.revision}。", "model.revision")]

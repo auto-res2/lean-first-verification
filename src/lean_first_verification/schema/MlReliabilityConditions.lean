@@ -299,7 +299,8 @@ sourceMatchesBuildCommit は、ビルドに使った論文のファイルが、�
 sentences は、論文の文と、指す節（ツリーの根からの T と C の名前の並び）の組。
 unpointedSentences は、節を指さない文と、ツリーに無い名前を指す文。
 embeddedValueChecksums と judgedValueChecksums は、論文が使う埋め込みごとの、ビルドに使った定義の書く文字の SHA-256 と、
-判定の値のファイルから作り直した書く文字の SHA-256（埋め込みの名前との組）。writtenNumbers は、本文（著者の欄と文献の一覧を除く）に、埋め込み以外で書かれた数。
+判定の値のファイルから作り直した書く文字の SHA-256（埋め込みの名前との組）。
+unboundDeclaredValues は、宣言の値の埋め込み（文と鍵の組）のうち、文が指す節の下の C の Lean の式に、鍵の先頭の名前（宣言の名前）が出てこないもの。writtenNumbers は、本文（著者の欄と文献の一覧を除く）に、埋め込み以外で書かれた数。
 falseNodes は、判定が偽の節。negatedSentences は、否定の形で書いた文（指す節の否定を述べる文）。mainRewriteCount は、main の書き換え（force push）と削除の数。 -/
 structure PaperCheck where
   source : String
@@ -310,6 +311,7 @@ structure PaperCheck where
   unpointedSentences : List String
   embeddedValueChecksums : List (String × String)
   judgedValueChecksums : List (String × String)
+  unboundDeclaredValues : List (String × String)
   writtenNumbers : List String
   falseNodes : List String
   negatedSentences : List String
@@ -2122,6 +2124,8 @@ abbrev sentencesPointToNodes (record : Record) : Prop := record.paperCheck.sente
 /-- 工程間の一致の条件（Lean）：Lean に渡された論文に埋め込まれた値は判定の値のファイルの値と一致する。 -/
 abbrev embeddedValuesMatch (record : Record) : Prop :=
   record.paperCheck.embeddedValueChecksums = record.paperCheck.judgedValueChecksums
+/-- 工程間の一致の条件（Lean）：Lean に渡された論文の宣言の値は、どれも文が指す節の下の C が使う宣言のものである。 -/
+abbrev declaredValuesBound (record : Record) : Prop := record.paperCheck.unboundDeclaredValues = []
 /-- 工程間の一致の条件（Lean）：Lean に渡された本文に埋め込み以外で書かれた数は 0 個である。 -/
 abbrev noWrittenNumbers (record : Record) : Prop := record.paperCheck.writtenNumbers = []
 /-- 工程間の一致の条件（LLM as a judge）：LLM as a judge は各文が指す節の意味のとおりに書かれていると判定した。 -/
@@ -2140,7 +2144,7 @@ end WritesPaper
 /-- 判定の結果 J（ターゲット主張の Lean の式、値、判定）から、論文 W を作る。 -/
 abbrev WritesPaper (record : Record) (J : JudgedTargetClaims) (W : DeclaredPaper) : Prop :=
   R0 record ∧ WritesPaper.builtFromJudgedCommit record J W ∧ WritesPaper.sentencesPointToNodes record
-  ∧ WritesPaper.embeddedValuesMatch record ∧ WritesPaper.noWrittenNumbers record ∧ WritesPaper.judgedSame record
+  ∧ WritesPaper.embeddedValuesMatch record ∧ WritesPaper.declaredValuesBound record ∧ WritesPaper.noWrittenNumbers record ∧ WritesPaper.judgedSame record
   ∧ WritesPaper.mainClaimStated record W ∧ WritesPaper.falseNodesNegated record ∧ WritesPaper.mainNotRewritten record
 
 end MlReliabilityConditions

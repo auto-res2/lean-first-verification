@@ -2,6 +2,7 @@
 節は、判定の木（formal/judgement.json）の、根からの名前の並び（T0/T3/C8）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
 記録の値は \\val{<鍵>} で埋め込む。鍵は、判定の値（formal/values.json）の欄をたどる名前（outputs.meanProposed.0 など）。（名前、値）の組の並びは、名前で引く。
 宣言の値は \\decl{<鍵>} で埋め込む。鍵は、宣言の値（formal/declared.json。Declarations.lean の、名前空間の外にある値の定義）の欄をたどる名前（model.revision など）。
+鍵の先頭の名前（宣言の名前）は、文が指す節の下の T か C の Lean の式に出てこなければならない（PaperCheck の unboundDeclaredValues）。
 ビルド（build）は、原稿の隣に、埋め込みの定義（values.tex）、埋め込んだ値の SHA-256（embedded.json）、開発用の版（review.tex と values_review.tex）を書く。
 開発用の版は、文ごとに番号を振り、指す節が決まらないときと、木に無いときだけ、赤にする（真と偽は黒）。
 照合（paper_check）は、論文のビルドの run の artifact と、その commit の原稿、判定の結果から、Lean の PaperCheck の値を作る。
@@ -25,6 +26,9 @@ TARGET = re.compile(r"\\(neg)?target\{([^{}]+)\}\{((?:[^{}]|\{[^{}]*\})*)\}")
 VALUE = re.compile(r"\\val\{([^{}]+)\}")
 DECLARED_VALUE = re.compile(r"\\decl\{([^{}]+)\}")
 NUMBER = re.compile(r"[0-9０-９]+")
+# Lean の定義の本体（行頭の def から、次の行頭の字まで）と、名前（. の後の欄の名前は除く）
+LEAN_DEFINITION = re.compile(r"^def (\w+)[^\n]*?:=(.*?)(?=^\S|\Z)", re.M | re.S)
+LEAN_NAME = re.compile(r"(?<![\w.'])[A-Za-z_][\w']*")
 # 本文から外すもの: コメント、参考文献の環境、文でない命令と、その引数
 COMMENT = re.compile(r"(?<!\\)%.*$", re.M)
 ABSTRACT = re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", re.S)
@@ -73,17 +77,38 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def node_verdicts(node: dict, prefix: str = "") -> dict[str, str]:
-    """判定の木の、節（T と C）の名前の並びと、判定。"""
+def tree_nodes(node: dict, prefix: str = "") -> dict[str, dict]:
+    """判定の木の、節（T と C）の名前の並び → 節。"""
     path = f"{prefix}/{node['name']}" if prefix else node["name"]
-    verdicts = {path: node["verdict"]}
+    nodes = {path: node}
     seen: dict[str, int] = {}
     for child in node["children"]:
         if child["kind"] not in ("T", "C"):
             continue
         seen[child["name"]] = seen.get(child["name"], 0) + 1
-        named = child | {"name": child["name"] + (f"[{seen[child['name']]}]" if seen[child["name"]] > 1 else "")}
-        verdicts |= node_verdicts(named, path)
+        nodes |= tree_nodes(child | {"name": child["name"] + (f"[{seen[child['name']]}]" if seen[child["name"]] > 1 else "")}, path)
+    return nodes
+
+
+def _names_under(node: dict) -> set[str]:
+    """節と、その下の T と C の名前（兄弟の番号を外したもの）。"""
+    return {node["name"].split("[")[0]} | {name for child in node["children"] if child["kind"] in ("T", "C") for name in _names_under(child)}
+
+
+def unbound_declared_values(pointed: list[tuple[str, str, bool]], tree: dict, target_claims: str) -> list[tuple[str, str]]:
+    """宣言の値の埋め込み（文、鍵）のうち、文が指す節の下の T と C の Lean の式に、鍵の先頭の名前（宣言の名前）が出てこないもの。"""
+    used = {match[1]: set(LEAN_NAME.findall(match[2])) for match in LEAN_DEFINITION.finditer(lean_without_comments(target_claims))}
+    nodes = tree_nodes(tree)
+    unbound = []
+    for text, node, _ in pointed:
+        names = set().union(*(used.get(name, set()) for name in _names_under(nodes[node]))) if node in nodes else set()
+        unbound += [(text, key) for key in DECLARED_VALUE.findall(text) if key.split(".")[0] not in names]
+    return unbound
+
+
+def node_verdicts(node: dict, prefix: str = "") -> dict[str, str]:
+    """判定の木の、節（T と C）の名前の並びと、判定。"""
+    verdicts = {path: child["verdict"] for path, child in tree_nodes(node, prefix).items()}
     return verdicts
 
 
@@ -233,6 +258,7 @@ def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, li
              "unpointedSentences": unpointed_sentences(source) + [text for text, node, _ in pointed if node not in verdicts],
              "embeddedValueChecksums": [tuple(pair) for pair in json.loads(archive.read("embedded.json"))],
              "judgedValueChecksums": [(name, _sha(text)) for name, text in embedded_texts(source, values, declared).items()],
+             "unboundDeclaredValues": unbound_declared_values(pointed, tree, _git("show", f"{judged_commit}:{TARGET_CLAIMS.as_posix()}")),
              "writtenNumbers": written_numbers(source), "falseNodes": sorted(node for node, verdict in verdicts.items() if verdict == "false"),
              "negatedSentences": [text for text, _, negated in pointed if negated], "mainRewriteCount": rewrite_count(activities)}
     claims = "\n\n".join(lean_without_comments(_git("show", f"{judged_commit}:{path.as_posix()}")) for path in (DECLARATIONS, TARGET_CLAIMS))

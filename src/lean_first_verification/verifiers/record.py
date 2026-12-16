@@ -660,7 +660,7 @@ def _chat_template_environment() -> jinja2.sandbox.ImmutableSandboxedEnvironment
 ZERO_PARALLELISM = {"threadCount": 0, "processCount": 0, "gpuCount": 0}
 ZERO_USAGE = {"peakMemoryMebibytes": 0, "peakThreadCount": 0, "peakProcessCount": 0, "peakGpuProcessCount": 0}
 EMPTY_PAPER_CHECK = {"source": "", "buildCommit": "", "sourceMatchesBuildCommit": False, "judgedCommit": "", "sentences": [], "unpointedSentences": [],
-                     "embeddedValueChecksums": [], "judgedValueChecksums": [], "writtenNumbers": [], "falseNodes": [], "negatedSentences": [],
+                     "embeddedValueChecksums": [], "judgedValueChecksums": [], "unboundDeclaredValues": [], "writtenNumbers": [], "falseNodes": [], "negatedSentences": [],
                      "mainRewriteCount": 0}
 
 
