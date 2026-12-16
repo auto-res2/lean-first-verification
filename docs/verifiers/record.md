@@ -1,11 +1,13 @@
 # 記録の組み立てと判定（verify）
 
-役目: Lean の記録（ML研究の信頼性条件の `Record`）を作り、ターゲット主張の木を判定する。順に、次のことをする。
+役目: Lean の記録（ML研究の信頼性条件の `Record`）を作り、ターゲット主張の木を判定する。
+工程は、準備（workflow）→ 記録の組み立て → Lean 以外の検証＋ビルド（同時）→ Lean の検証 → アップロード（workflow）。
 
 1. 記録の組み立て（`Builder.build`）: Lean に渡す情報を集めるだけ。実験の run の artifact の読み取り（呼び出し、プロセス、ファイルの操作、メモリ、環境、出力、推論サーバー、文献の該当箇所の文）と、artifact の外の事実（実験の run の数、artifact の digest、宣言のチェックサム、リモートの実行のコードのツリー、宣言の commit）。欄ごとに `Observations.<欄>` の定義にして、`formal/lean/Observations.lean` に書く。
-2. 検証（`check`）: 検証器の結果の欄（`CHECK_FIELDS`。仕様の検査、文献の判定、agent のログの照合、プロンプトのひな形の照合、取り出しの照合、集計の値の照合、学習とやり取りの照合）と、chat template に合わないプロンプトの数。どの検証も、ほかの検証の結果を使わないので、8 個ずつ同時に回す。同じ間に、`Observations.lean` をビルドする。結果は、欄ごとに `Checks.<欄>` の定義にして、`formal/lean/Checks.lean` に書く。
-3. `formal/lean/Values.lean` は、2 つの欄から `Values.record` を組むだけ（推論サーバーの欄は、合わないプロンプトの数を `Checks` のもので上書きする）。記録の全体は `formal/values.json` にも書く。
-4. `schema/Judge.lean` の `#judgeTree` と `#judge` で、ターゲット主張の木を判定し、`formal/judgement.json` に書く。
+2. Lean 以外の検証（`check`）: 検証器の結果の欄（`CHECK_FIELDS`。仕様の検査、文献の判定、agent のログの照合、プロンプトのひな形の照合、取り出しの照合、集計の値の照合、学習とやり取りの照合）と、chat template に合わないプロンプトの数。どの検証も、ほかの検証の結果を使わないので、8 個ずつ同時に回す。結果は、欄ごとに `Checks.<欄>` の定義にして、`formal/lean/Checks.lean` に書く。
+   `formal/lean/Values.lean` は、2 つの欄から `Values.record` を組むだけ（推論サーバーの欄は、合わないプロンプトの数を `Checks` のもので上書きする）。記録の全体は `formal/values.json` にも書く。
+3. ビルド: Lean 以外の検証と同時に、`Declarations`、`Observations`（記録の大きい部分）、`TargetClaims`、`Judge` をビルドする（Lean 以外の検証は、Lean のビルドを使わない）。
+4. Lean の検証: 2 と 3 が終わった後、`Checks` と `Values` をビルドし、`schema/Judge.lean` の `#judgeTree` と `#judge` で、R の真偽を計算して C・T に伝播し、`formal/judgement.json` に書く。
 
 長い並び（64 個を超えるもの）は、64 個ずつに分け、それぞれを `part<番号>` の定義にして、欄の定義はその名前を `++` でつなぐ（1 つの定義が大きいと、Lean のコンパイルが深く再帰して止まるため）。
 観測した値（`ObservedValue`）は、同じものが何度も出る（同じ値が、いくつもの呼び出しに渡される）ので、種類ごとに 1 回だけ `observed<番号>` の定義にして、使う所はその名前にする（ファイルが短くなり、ビルドが速くなる）。`Checks.lean` は、`Observations.lean` で定義した値を、その名前で参照する。
@@ -61,4 +63,5 @@ C は記録だけを受け取り、ほかの C の判定を使わない。なの
 
 ## 時間の内訳
 
-verify は、工程ごとの秒数を「時間 <工程>: <秒> s」の行でログに出す（記録の組み立て、Observations.lean の書き出し、各ビルド、検証の全体、検証ごと（仕様の検査は、仕様と検査ごと）、判定）。
+verify は、工程ごとの秒数を「時間 <工程>: <秒> s」の行でログに出す。工程は、記録の組み立て、Lean 以外の検証＋ビルド、Lean の検証。
+その中の内訳として、Lean 以外の検証の全体と検証器ごと（仕様の検査は、仕様と検査ごと）、各ビルド、Lean の検証の R の計算と伝播も出す。

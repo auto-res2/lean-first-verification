@@ -292,9 +292,9 @@ class Builder:
         return self.read(output).decode(errors="replace") if output in self.names else None
 
     def build(self) -> dict:
-        """記録の組み立て。Lean に渡す記録のうち、artifact と、artifact の外の事実（GitHub の記録、宣言の commit）を集めたもの。
-        検証器の結果（CHECK_FIELDS）は入れない（check が、この後に作る）。検証器が読む artifact の中身は、Builder に残す。"""
-        started = time.monotonic()
+        """記録の組み立て（verify の工程は、準備 → 記録の組み立て → Lean 以外の検証＋ビルド → Lean の検証 → アップロード）。
+        Lean に渡す記録のうち、artifact と、artifact の外の事実（GitHub の記録、宣言の commit）を集めたもの。
+        Lean 以外の検証器の結果（CHECK_FIELDS）は入れない（check が、この後に作る）。検証器が読む artifact の中身は、Builder に残す。"""
         repository, mode = self.repository, self.mode
         self.prepared = prepared = self.json("prepared.json")
         self.prepared_checksums = {entry["path"]: entry["checksum"] for entry in prepared if "path" in entry}
@@ -340,7 +340,6 @@ class Builder:
             if "literature.json" in self.names else [],
             "literatureEntries": self.attempt("literatureEntries", self.literature_entries, []),
         }
-        report_time("記録の組み立て", started)
         return record
 
     def literature_entries(self) -> list[dict]:
@@ -514,13 +513,13 @@ class Builder:
                                       "mismatchedPromptCount": len(succeeded)}}
 
 
-# 検証器の結果の欄。記録の組み立て（Builder.build）には入れず、check が、その後に、Observations.lean のビルドと同時に作る
+# Lean 以外の検証器の結果の欄。記録の組み立て（Builder.build）には入れず、check が、その後に、ビルドと同時に作る
 CHECK_FIELDS = ("codeChecks", "promptTemplateChecks", "extractionChecks", "runValueChecks", "agentLog", "trainingChecks", "interactionChecks",
                 "selectiveChecks", "paperCheck", "paperJudgements", "literatureJudgements", "literatureComparisons")
 
 
 def check(builder: Builder, record: dict, judge_model: str, connecting_path: str) -> dict:
-    """検証器の結果（CHECK_FIELDS の欄と、chat template に合わないプロンプトの数 mismatchedPromptCount）。record は、記録の組み立ての結果。
+    """Lean 以外の検証。検証器の結果（CHECK_FIELDS の欄と、chat template に合わないプロンプトの数 mismatchedPromptCount）。record は、記録の組み立ての結果。
     どの検証も、記録と artifact と宣言だけを読み、ほかの検証の結果を使わないので、CODE_CHECK_WORKERS 個ずつ同時に回す。秒数は、検証ごとにログに出す。"""
     started = time.monotonic()
     calls, raw = record["calls"], builder.raw_calls
@@ -541,12 +540,12 @@ def check(builder: Builder, record: dict, judge_model: str, connecting_path: str
     def run(name: str):
         task_started = time.monotonic()
         value = tasks[name]()
-        report_time(f"検証 {name}", task_started)
+        report_time(f"Lean 以外の検証 {name}", task_started)
         return value
 
     with ThreadPoolExecutor(max_workers=CODE_CHECK_WORKERS) as pool:
         results = dict(zip(tasks, pool.map(run, tasks)))
-    report_time("検証", started)
+    report_time("Lean 以外の検証", started)
     training, interaction = results.pop("trainingAndInteractionChecks")
     return {key: value for key, value in results.items() if not key.startswith("codeChecks.")} | {
         "codeChecks": [results[f"codeChecks.{name}"] for name in names], "trainingChecks": training, "interactionChecks": interaction,
@@ -592,7 +591,7 @@ def code_check(builder: Builder, name: str, judge_model: str, connecting_path: s
     def timed(key: str, compute, fallback):
         started = time.monotonic()
         value = builder.attempt(f"{name}.{key}", compute, fallback)
-        report_time(f"検証 {name}.{key}", started)
+        report_time(f"Lean 以外の検証 {name}.{key}", started)
         return value
 
     return {
@@ -822,10 +821,8 @@ def values_lean() -> str:
 
 def write_observations(record: dict) -> dict[str, str]:
     """Observations.lean を書き、そこで定義した観測した値（字面 → 名前）を返す。Checks.lean は、同じ値を、その名前で参照する。"""
-    started = time.monotonic()
     shared: dict[str, str] = {}
     (declarations.LEAN / "Observations.lean").write_text(observations_lean(record, shared), encoding="utf-8")
-    report_time("Observations.lean の書き出し", started)
     return {literal: f"Observations.{name}" for literal, name in shared.items()}
 
 
@@ -883,7 +880,7 @@ def declared() -> dict:
 
 
 def judge(root: str, module: str = "TargetClaims") -> dict:
-    """Values.lean をビルドし、根の T（モジュール module の定義）の木の判定を出す。
+    """Lean の検証。Values.lean をビルドし、根の T（モジュール module の定義）の木の判定を出す。
     #judgeTree で木の形を出し、C ごとに #judge を別の Lean で同時に動かして、木にはめる。C には、判定にかかった秒数（seconds）を付ける。"""
     lean = declarations.LEAN
     lake_build("Values", module, "Judge")
@@ -900,5 +897,5 @@ def judge(root: str, module: str = "TargetClaims") -> dict:
         # C は記録だけを受け取り、ほかの C の判定を使わないので、同時に判定できる。木の 2 か所に出る C も、判定は 1 回
         with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
             claims = dict(zip(names, pool.map(claim, names)))
-    report_time("判定", started)
+    report_time("Lean の検証（R の計算と伝播）", started)
     return _filled(tree, claims)
