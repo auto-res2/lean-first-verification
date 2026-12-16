@@ -111,13 +111,23 @@ def lean_string(text: str) -> str:
 
 
 LIST_CHUNK = 64
+# 同じ値が何度も出る型（呼び出しの引数と戻り値、書いたファイルなど）。Values.lean では種類ごとに 1 回だけ定義し、名前で参照する
+SHARED_TYPES = {"ObservedValue"}
+# 仕様の検査を同時に回す数。LLM の判定を同時に投げる数でもある
+CODE_CHECK_WORKERS = 8
 
 
-def lean_literal(type_: str, value, parts: list[str] | None = None) -> str:
+def report_time(name: str, started: float) -> None:
+    """工程の秒数をログに出す（検証の時間の内訳を見るため）。"""
+    print(f"時間 {name}: {time.monotonic() - started:.1f} s", flush=True)
+
+
+def lean_literal(type_: str, value, parts: list[str] | None = None, shared: dict[str, str] | None = None) -> str:
     """Python の値を、型 type_ の Lean の式にする。
 
     parts を渡すと、長い並びの区切りを、それぞれ別の定義（def part<番号>）にして parts に足し、式はその名前をつなぐ。
-    1 つの定義が大きいと、Lean のコンパイルが深く再帰して止まるので、記録の全体（Values.lean）はこの形で書く。"""
+    1 つの定義が大きいと、Lean のコンパイルが深く再帰して止まるので、記録の全体（Values.lean）はこの形で書く。
+    shared も渡すと、SHARED_TYPES の型の値は、種類ごとに 1 回だけ別の定義（def observed<番号>）にして parts に足し、式はその名前にする。"""
     type_ = _unwrap(type_.strip())
     if type_ == "String":
         return lean_string(value)
@@ -130,12 +140,12 @@ def lean_literal(type_: str, value, parts: list[str] | None = None) -> str:
         return f"({fraction.numerator} / {fraction.denominator} : ℚ)"
     # Lean の × は List や Option より弱く結びつく（List A × B は (List A) × B）ので、先に分ける
     if " × " in type_ and len(product := _split(type_, " × ")) > 1:
-        return "(" + ", ".join(lean_literal(part_type, item, parts) for part_type, item in zip(product, value)) + ")"
+        return "(" + ", ".join(lean_literal(part_type, item, parts, shared) for part_type, item in zip(product, value)) + ")"
     if type_.startswith("Option "):
-        return "none" if value is None else f"(some {lean_literal(type_[len('Option '):], value, parts)})"
+        return "none" if value is None else f"(some {lean_literal(type_[len('Option '):], value, parts, shared)})"
     if type_.startswith("List "):
         inner = type_[len("List "):]
-        items = [lean_literal(inner, item, parts) for item in value]
+        items = [lean_literal(inner, item, parts, shared) for item in value]
         # 長い並びの字面は、Lean の展開が深くなるので、短い並びをつなぐ
         chunks = ["[" + ", ".join(items[start:start + LIST_CHUNK]) + "]" for start in range(0, len(items), LIST_CHUNK)] or ["[]"]
         if len(chunks) == 1:
@@ -148,7 +158,13 @@ def lean_literal(type_: str, value, parts: list[str] | None = None) -> str:
             chunks = names
         return "(" + " ++ ".join(chunks) + ")"
     fields = STRUCTURES[type_]
-    return "{ " + ", ".join(f"{name} := {lean_literal(field_type, value[name], parts)}" for name, field_type in fields) + " }"
+    literal = "{ " + ", ".join(f"{name} := {lean_literal(field_type, value[name], parts, shared)}" for name, field_type in fields) + " }"
+    if parts is None or shared is None or type_ not in SHARED_TYPES:
+        return literal
+    if literal not in shared:
+        shared[literal] = f"observed{len(shared)}"
+        parts.append(f"def {shared[literal]} : {type_} := {literal}")
+    return shared[literal]
 
 
 def _sha(data: bytes) -> str:
@@ -273,6 +289,7 @@ class Builder:
         return self.read(output).decode(errors="replace") if output in self.names else None
 
     def build(self, judge_model: str, connecting_path: str) -> dict:
+        started = time.monotonic()
         repository, mode = self.repository, self.mode
         prepared = self.json("prepared.json")
         self.prepared_checksums = {entry["path"]: entry["checksum"] for entry in prepared if "path" in entry}
@@ -305,7 +322,7 @@ class Builder:
             "folderOperations": self.folder_operations(events),
             "fileWriters": self.file_writers(events),
             "connections": sorted({(event["address"], event["port"]) for event in events if event["operation"] == "connect"}),
-            "codeChecks": [self.code_check(name, judge_model, connecting_path) for name in declarations.specification_names()],
+            "codeChecks": self.code_checks(judge_model, connecting_path),
             "server": self.server(server, exchanges),
             "exchanges": exchanges,
             "promptTemplateChecks": self.prompt_template_checks(calls, trace["calls"] or []),
@@ -326,7 +343,10 @@ class Builder:
             if "literature.json" in self.names else [],
             "literatureComparisons": [],
         }
+        literature_started = time.monotonic()
         entries, judgements = self.attempt("literatureEntries", lambda: self.literature(judge_model), ([], []))
+        report_time("文献の判定", literature_started)
+        report_time("記録の組み立て", started)
         return record | {"literatureEntries": entries, "literatureJudgements": judgements}
 
     def literature(self, judge_model: str) -> tuple[list[dict], list[dict]]:
@@ -433,6 +453,14 @@ class Builder:
             if event["operation"] in github.WRITE_OPERATIONS and event["path"]:
                 writers.setdefault(event["path"], set()).add(event["writer"] or "(不明)")
         return [(path, sorted(functions)) for path, functions in sorted(writers.items())]
+
+    def code_checks(self, judge_model: str, connecting_path: str) -> list[dict]:
+        """仕様ごとの検査。ほとんどの時間は LLM と GitHub の返事を待つので、CODE_CHECK_WORKERS 個ずつ同時に回す。"""
+        started = time.monotonic()
+        with ThreadPoolExecutor(max_workers=CODE_CHECK_WORKERS) as pool:
+            checks = list(pool.map(lambda name: self.code_check(name, judge_model, connecting_path), declarations.specification_names()))
+        report_time("仕様の検査", started)
+        return checks
 
     def code_check(self, name: str, judge_model: str, connecting_path: str) -> dict:
         repository, mode = self.repository, self.mode
@@ -696,17 +724,19 @@ def _without_private(value):
 def values_lean(record: dict) -> str:
     """Values.lean の中身。記録は、Values.record。長い並びの区切りは、その前に、別の定義（Values.part<番号>）として書く。"""
     parts: list[str] = []
-    literal = lean_literal("Record", _without_private(record), parts)
+    literal = lean_literal("Record", _without_private(record), parts, {})
     return "\n".join(["import Declarations", "/-! 検証器から Lean に渡す記録。lean_first_verification verify が生成する。手で編集しない。 -/",
                       "open MlReliabilityConditions", "set_option maxRecDepth 100000", "set_option maxHeartbeats 0", "namespace Values", "",
                       *parts, "", f"def record : Record := {literal}", "", "end Values", ""])
 
 
 def write(record: dict, errors: dict[str, str]) -> None:
+    started = time.monotonic()
     (declarations.LEAN / "Values.lean").write_text(values_lean(record), encoding="utf-8")
     (declarations.FORMAL / "values.json").write_text(json.dumps(_without_private(record), ensure_ascii=False, indent=1, default=str) + "\n",
                                                      encoding="utf-8")
     (declarations.FORMAL / "values_errors.json").write_text(json.dumps(errors, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    report_time("Values.lean の書き出し", started)
 
 
 def _lean_judge(lean: Path, path: Path, command: str, module: str) -> dict:
@@ -747,7 +777,10 @@ def judge(root: str, module: str = "TargetClaims") -> dict:
     """Values.lean を組み、根の T（モジュール module の定義）の木の判定を出す。
     #judgeTree で木の形を出し、C ごとに #judge を別の Lean で同時に動かして、木にはめる。C には、判定にかかった秒数（seconds）を付ける。"""
     lean = declarations.LEAN
+    started = time.monotonic()
     subprocess.run(["lake", "build", "Values", module, "Judge"], cwd=lean, check=True)
+    report_time("Values.lean のビルド", started)
+    started = time.monotonic()
     with tempfile.TemporaryDirectory() as folder:
         tree = _lean_judge(lean, Path(folder) / "Tree.lean", f"#judgeTree {root} Values.record", module)
         names = sorted({node["name"] for node in _nodes(tree) if node["verdict"] == "pending"})
@@ -760,4 +793,5 @@ def judge(root: str, module: str = "TargetClaims") -> dict:
         # C は記録だけを受け取り、ほかの C の判定を使わないので、同時に判定できる。木の 2 か所に出る C も、判定は 1 回
         with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
             claims = dict(zip(names, pool.map(claim, names)))
+    report_time("判定", started)
     return _filled(tree, claims)

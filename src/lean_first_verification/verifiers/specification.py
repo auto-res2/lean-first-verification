@@ -9,6 +9,7 @@ import json
 import re
 import secrets
 import subprocess
+import threading
 
 from pathlib import Path
 
@@ -20,6 +21,21 @@ LIBRARY_NAMES_PATH = "library_names.json"
 NAMESPACE = "Specifications."
 LIBRARY_PREFIX = NAMESPACE + "Library."
 CHECK_COMMANDS = Path(__file__).parents[1] / "schema" / "specification_check.lean"
+
+
+_LEAN = threading.RLock()
+
+
+def _lean_cache(function):
+    """Lean に問い合わせた結果のキャッシュ。仕様の検査は同時に回すので、最初の 1 回だけ Lean を動かし、ほかはそれを待って使う
+    （同じ検査のファイルを、いくつもの Lean で取り合わない）。"""
+    cached = functools.cache(function)
+
+    @functools.wraps(function)
+    def locked():
+        with _LEAN:
+            return cached()
+    return locked
 
 
 def _lean_output(lines: list[str]) -> str:
@@ -44,7 +60,7 @@ def read_checks(lean_output: str, password: str) -> dict[str, dict]:
     return checks
 
 
-@functools.cache
+@_lean_cache
 def _checks() -> dict[str, dict]:
     """宣言の中の仕様 S を、Lean に通して、検査 1 と検査 2 の結果を取る。"""
     password = secrets.token_hex(16)
@@ -63,7 +79,7 @@ def read_interfaces(lean_output: str, password: str) -> dict[str, dict]:
             for name, value in re.findall(rf"SPECIFICATION_INTERFACE {password} ([\w.]+) (\{{.*\}})$", lean_output, re.M)}
 
 
-@functools.cache
+@_lean_cache
 def interfaces() -> dict[str, dict]:
     """宣言の中の仕様 S の、入力と出力の型。Lean が、別名をほどいて出す。"""
     password = secrets.token_hex(16)
@@ -82,7 +98,7 @@ def read_ranges(lean_output: str, password: str) -> dict[str, dict]:
             for name, rest in re.findall(rf"SPECIFICATION_RANGES {password} ([\w.]+) (.*)$", lean_output, re.M)}
 
 
-@functools.cache
+@_lean_cache
 def ranges() -> dict[str, dict]:
     """宣言の中の仕様 S の、入力と出力の範囲を、∧ で分けた条件。Lean が出す。
 
@@ -105,7 +121,7 @@ def read_configurations(lean_output: str, password: str) -> dict[str, dict]:
             for name, rest in re.findall(rf"SPECIFICATION_CONFIGURATION {password} ([\w.]+) (.*)$", lean_output, re.M)}
 
 
-@functools.cache
+@_lean_cache
 def configurations() -> dict[str, dict]:
     """宣言の中の仕様 S の、構成の値。ライブラリの部品、並び、構造体の欄、ほかの値（表示の文字）に分けて、Lean が出す。"""
     password = secrets.token_hex(16)
@@ -124,7 +140,7 @@ def read_behaviors(lean_output: str, password: str) -> dict[str, dict]:
             for name, rest in re.findall(rf"SPECIFICATION_BEHAVIOR {password} ([\w.]+) (.*)$", lean_output, re.M)}
 
 
-@functools.cache
+@_lean_cache
 def behaviors() -> dict[str, dict]:
     """宣言の中の仕様 S の、振る舞い（実験コードの場所）。Lean が出す。"""
     password = secrets.token_hex(16)

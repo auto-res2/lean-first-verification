@@ -789,8 +789,10 @@ def Record.series (record : Record) : List (List Call) :=
 
 /-- 関数 f の呼び出しごとに、同じ系列で、それより前に始まった関数 g の呼び出しが返した値を並べたもの（呼び出しの順）。 -/
 def Record.earlierReturnsInSeries (record : Record) (f g : String) : List (List ObservedValue) :=
+  -- 系列は呼び出しごとに作り直さず、1 回だけ作る（let を展開すると元の式）
+  let series := record.series
   (record.callsOf f).map fun c =>
-    (((record.series.find? fun s => decide (c ∈ s)).getD []).filter
+    (((series.find? fun s => decide (c ∈ s)).getD []).filter
       fun c' => c'.function == g && decide (c'.order < c.order)).flatMap (·.returned)
 
 /-- 関数 f が送ったリクエスト（中継の記録）。 -/

@@ -2,6 +2,7 @@
 
 役目: 実験の run の artifact と各検証器の結果から、Lean の記録（ML研究の信頼性条件の `Record`）を組み、`formal/lean/Values.lean` に書く。
 長い並び（64 個を超えるもの）は、64 個ずつに分け、それぞれを `Values.part<番号>` の定義にして、`Values.record` はその名前を `++` でつなぐ（1 つの定義が大きいと、Lean のコンパイルが深く再帰して止まるため）。
+観測した値（`ObservedValue`）は、同じものが何度も出る（同じ値が、いくつもの呼び出しに渡される）ので、種類ごとに 1 回だけ `Values.observed<番号>` の定義にして、使う所はその名前にする（Values.lean が短くなり、ビルドが速くなる）。
 そのうえで、`schema/Judge.lean` の `#judgeTree` と `#judge` で、ターゲット主張の木を判定し、`formal/judgement.json` に書く。
 
 元のコード: `verifiers/record.py`、`__main__.py` の `verify`、`schema/Judge.lean`。
@@ -16,7 +17,7 @@
 | `exchanges` | 中継の記録。送った関数は、プロンプトと同じ中身のファイルを読み、レスポンスと同じ中身のファイルを書いた呼び出しの関数（同じ組が何度もあれば、呼び出しの順に 1 つずつ。無ければ、プロンプトと同じ中身のファイルを最初に読んだ呼び出しの関数）。版とキャッシュのトークンの数は、推論サーバーの応答から取る。サンプリングの設定値、シード、打ち切りは、llama.cpp なら応答から、vLLM（`kind: "vllm"`）なら、応答と同じ id のログの行と、トークンの数から取る（[../observation/inference_server.md](../observation/inference_server.md)） |
 | `server.chatTemplateCheck` | 推論サーバーの chat template（llama.cpp は `/props`、vLLM は記録した `chat_template_file`）を、リクエストの messages に当て、モデルの入力のプロンプト（llama.cpp は応答、vLLM はログ）と比べる |
 | `remoteRun` | 別の計算機で動かした run で、runner が書いた `remote_run.json`。`declaredCodeChecksum` は、宣言した commit の tree（`git rev-parse <commit>^{tree}`）を、ここで計算する。無ければ `none` |
-| `codeChecks` | 仕様 S ごとに、仕様 S の検査、コードの場所、型、値の範囲、構成、振る舞い、LLM as a judge。構成の違反は、逆向きのもの（`outsideConfiguration`）とほか（`missingFromCode`）に、振る舞いの違反は、副作用（`undeclaredSideEffects`）とほか（`hiddenFailures`）に分ける |
+| `codeChecks` | 仕様 S ごとに、仕様 S の検査、コードの場所、型、値の範囲、構成、振る舞い、LLM as a judge（仕様を 8 個ずつ同時に回す。ほとんどの時間は LLM と GitHub の返事を待つため）。構成の違反は、逆向きのもの（`outsideConfiguration`）とほか（`missingFromCode`）に、振る舞いの違反は、副作用（`undeclaredSideEffects`）とほか（`hiddenFailures`）に分ける |
 | `literatureEntries`、`literatureJudgements` | 宣言した記載（`DeclaredEntry`）ごとに、場所（`<識別子と版>/<原稿の中のパス>#L<始め>-L<終わり>`）の行を、実験の実行が取得した原稿から読む。LLM as a judge が、読んだ文が宣言した意味を支えるかを判定する |
 | `agentLog` | Agent のログのブランチの照合（[agent_log.md](agent_log.md)）と、検索の MCP ツールの結果にある文献、検索を通さない文献の取得の数 |
 
@@ -51,3 +52,7 @@ C は記録だけを受け取り、ほかの C の判定を使わない。なの
 
 - メモリの値は中身で追うので、同じ中身の別の値を区別しない。
 - 並びの長さが観測の上限（`VALUE_LIMIT`）を超えた値は、中身が取れない。
+
+## 時間の内訳
+
+verify は、工程ごとの秒数を「時間 <工程>: <秒> s」の行でログに出す（記録の組み立て、仕様の検査、文献の判定、Values.lean の書き出し、Values.lean のビルド、判定）。

@@ -32,6 +32,15 @@ def test_lean_literal_moves_chunks_of_long_lists_to_parts():
     assert parts == [f"def part0 : List (ℕ) := [{', '.join(map(str, range(record.LIST_CHUNK)))}]", f"def part1 : List (ℕ) := [{record.LIST_CHUNK}]"]
 
 
+def test_lean_literal_defines_each_shared_value_once():
+    parts, shared = [], {}
+    value = {"location": "m", "checksum": "c", "number": None, "fields": []}
+    other = value | {"checksum": "d"}
+    assert record.lean_literal("List ObservedValue", [value, other, value], parts, shared) == "[observed0, observed1, observed0]"
+    assert parts == ['def observed0 : ObservedValue := { location := "m", checksum := (some "c"), number := none, fields := [] }',
+                     'def observed1 : ObservedValue := { location := "m", checksum := (some "d"), number := none, fields := [] }']
+
+
 def test_lean_string_escapes():
     assert record.lean_string('a"b\\c\nd\x01') == '"a\\"b\\\\c\\nd\\x01"'
 
