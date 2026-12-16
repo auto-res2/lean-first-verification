@@ -25,6 +25,7 @@ python -m lean_first_verification execute full|sanity  # データを用意し�
 python -m lean_first_verification lean                 # 辞書と仕様のテンプレートと判定のコマンドを、formal/lean に写す
 python -m lean_first_verification verify full|sanity <リポジトリ> <根の T> <LLM as a judge の LLM> <工程をつなぐファイル>
                                                        # 記録を組んで formal/lean/Values.lean に書き、根の T の木を判定して formal/judgement.json に書く
+                                                       # 宣言の値（論文の \decl{鍵} が引く）を formal/declared.json に書く
 ```
 
 ## まだ移していないもの

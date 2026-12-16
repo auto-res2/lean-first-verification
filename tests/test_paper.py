@@ -1,3 +1,5 @@
+import json
+
 from lean_first_verification.verifiers import paper
 
 SOURCE = r"""\documentclass{article}
@@ -54,3 +56,32 @@ def test_embedded_keys_skip_comments():
 def test_lean_without_comments():
     text = '/-! 説明 /- 入れ子 -/ -/\nimport X\n-- 行の説明\ndef a : String := "x -- y /- z -/" -- 後ろ\n/-- 説明 -/\nabbrev b (s : String) : Prop := s = "\\"--"\n'
     assert paper.lean_without_comments(text) == 'import X\n\ndef a : String := "x -- y /- z -/" \n\nabbrev b (s : String) : Prop := s = "\\"--"\n'
+
+
+def test_declared_values_build(tmp_path, monkeypatch):
+    source = SOURCE.replace("である。}", "で、版は \\decl{model.revision}、numpy は \\decl{code.dependencies.numpy}、上限は \\decl{limits.1} である。}")
+    source = source.replace("\\end{abstract}", "\\target{T9}{木に無い節。}\n\\end{abstract}")
+    assert paper.declared_keys(source) == ["code.dependencies.numpy", "limits.1", "model.revision"]
+    assert paper.written_numbers(source) == []
+    values, declared = tmp_path / "values.json", tmp_path / "declared.json"
+    values.write_text('{"outputs": [["meanProposed", ["1/2"]]]}')
+    declared.write_text('{"model": {"revision": "7fb38b9e"}, "code": {"dependencies": [["numpy", "1.26.4"]]}, "limits": [3, 5]}')
+    judgement = tmp_path / "judgement.json"
+    judgement.write_text('{"name": "T0", "kind": "T", "verdict": "false", "children": ['
+                         '{"name": "T1", "kind": "T", "verdict": "true", "children": []}, {"name": "T6", "kind": "T", "verdict": "false", "children": []}]}')
+    monkeypatch.setattr(paper, "VALUES", values)
+    monkeypatch.setattr(paper, "DECLARED", declared)
+    monkeypatch.setattr(paper, "JUDGEMENT", judgement)
+    (tmp_path / "main.tex").write_text(source, encoding="utf-8")
+    paper.build(str(tmp_path / "main.tex"))
+    definitions = (tmp_path / "values.tex").read_text(encoding="utf-8")
+    assert "\\csname decl@model.revision\\endcsname{7fb38b9e}" in definitions and "\\csname val@outputs.meanProposed.0\\endcsname{0.5000}" in definitions
+    assert "\\csname decl@limits.1\\endcsname{5}" in definitions and "\\csname decl@code.dependencies.numpy\\endcsname{1.26.4}" in definitions
+    embedded = json.loads((tmp_path / "embedded.json").read_text(encoding="utf-8"))
+    assert [name for name, _ in embedded] == ["outputs.meanProposed.0", "decl:code.dependencies.numpy", "decl:limits.1", "decl:model.revision"]
+    assert embedded == [[name, paper._sha(text)] for name, text in paper.embedded_texts(source, json.loads(values.read_text()),
+                                                                                        json.loads(declared.read_text())).items()]
+    review = (tmp_path / "values_review.tex").read_text(encoding="utf-8")
+    # 開発用の版は、真も偽も黒。木に無い節だけ赤
+    assert "\\csname color@T0/T6\\endcsname{black}" in review and "\\csname color@T0\\endcsname{black}" in review
+    assert "\\csname color@T9\\endcsname{red}" in review

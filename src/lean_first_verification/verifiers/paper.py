@@ -1,8 +1,9 @@
 """論文の作成と照合。論文の原稿の文は、\\target{<節>}{<文>}（偽の節を指す文は \\negtarget{<節>}{<文>}）で、ターゲット主張の木の節を 1 つ指す。
 節は、判定の木（formal/judgement.json）の、根からの名前の並び（T0/T3/C8）。同じ名前の兄弟は、2 つ目から [2] のように番号を付ける。
-値は \\val{<鍵>} で埋め込む。鍵は、判定の値（formal/values.json）の欄をたどる名前（outputs.meanProposed.0 など）。（名前、値）の組の並びは、名前で引く。
+記録の値は \\val{<鍵>} で埋め込む。鍵は、判定の値（formal/values.json）の欄をたどる名前（outputs.meanProposed.0 など）。（名前、値）の組の並びは、名前で引く。
+宣言の値は \\decl{<鍵>} で埋め込む。鍵は、宣言の値（formal/declared.json。Declarations.lean の、名前空間の外にある値の定義）の欄をたどる名前（model.revision など）。
 ビルド（build）は、原稿の隣に、埋め込みの定義（values.tex）、埋め込んだ値の SHA-256（embedded.json）、開発用の版（review.tex と values_review.tex）を書く。
-開発用の版は、文ごとに番号を振り、指す節が真なら黒、偽なら青、ほか（決まらない）なら赤にする。
+開発用の版は、文ごとに番号を振り、指す節が決まらないときと、木に無いときだけ、赤にする（真と偽は黒）。
 照合（paper_check）は、論文のビルドの run の artifact と、その commit の原稿、判定の結果から、Lean の PaperCheck の値を作る。
 """
 import hashlib
@@ -19,8 +20,10 @@ BUILD_WORKFLOW = "build_paper.yml"
 BUILD_ARTIFACT = "paper"
 JUDGEMENT = FORMAL / "judgement.json"
 VALUES = FORMAL / "values.json"
+DECLARED = FORMAL / "declared.json"
 TARGET = re.compile(r"\\(neg)?target\{([^{}]+)\}\{((?:[^{}]|\{[^{}]*\})*)\}")
 VALUE = re.compile(r"\\val\{([^{}]+)\}")
+DECLARED_VALUE = re.compile(r"\\decl\{([^{}]+)\}")
 NUMBER = re.compile(r"[0-9０-９]+")
 # 本文から外すもの: コメント、参考文献の環境、文でない命令と、その引数
 COMMENT = re.compile(r"(?<!\\)%.*$", re.M)
@@ -35,7 +38,8 @@ Lean expression and the values say. Each sentence points to one node of the clai
 (a definition named C…, which applies one reliability-condition definition to this study's arguments). The node is named by its path from the root,
 for example T0/T3/C8.
 For each node you are given its verdict (true, false, or undetermined). A sentence that points to a false node must state the negation.
-The values embedded in a sentence come from the record the claims were judged on; each sentence lists them with their keys into the record.
+The values embedded in a sentence come from the record the claims were judged on, or from the declarations (declared values: the values of the
+definitions in Declarations.lean); each sentence lists them with their keys.
 Decide for each sentence whether it says what its node says (with the values embedded), and nothing that the node does not say.
 Answer with one JSON object and nothing else, with one entry per sentence number: {"1": {"verdict": "...", "reason": "..."}, ...}.
 Each verdict is "same", "different", or "inconclusive". Leave the reason empty for same."""
@@ -107,8 +111,18 @@ def _body(source: str) -> str:
 
 
 def embedded_keys(source: str) -> list[str]:
-    """原稿（コメントを除く）が埋め込む値の鍵。"""
+    """原稿（コメントを除く）が埋め込む、記録の値の鍵。"""
     return sorted(set(VALUE.findall(COMMENT.sub("", source))))
+
+
+def declared_keys(source: str) -> list[str]:
+    """原稿（コメントを除く）が埋め込む、宣言の値の鍵。"""
+    return sorted(set(DECLARED_VALUE.findall(COMMENT.sub("", source))))
+
+
+def embedded_texts(source: str, values: dict, declared: dict) -> dict[str, str]:
+    """埋め込みの名前（記録の値は鍵、宣言の値は decl: と鍵）→ 論文に書く文字。記録の値が先で、それぞれ鍵の順。"""
+    return {key: value_text(values, key) for key in embedded_keys(source)} | {f"decl:{key}": value_text(declared, key) for key in declared_keys(source)}
 
 
 def sentences(source: str) -> list[tuple[str, str, bool]]:
@@ -126,7 +140,7 @@ def unpointed_sentences(source: str) -> list[str]:
 def written_numbers(source: str) -> list[str]:
     """本文の、埋め込み以外で書かれた数（節の名前と、文でない命令の中を除く）。"""
     body = TARGET.sub(lambda match: " " + match[3] + " ", _body(source))
-    return NUMBER.findall(VALUE.sub(" ", STRUCTURAL.sub(" ", body)))
+    return NUMBER.findall(VALUE.sub(" ", DECLARED_VALUE.sub(" ", STRUCTURAL.sub(" ", body))))
 
 
 def _tex(text: str) -> str:
@@ -139,18 +153,18 @@ def build(source_path: str) -> None:
     source_file = Path(source_path)
     source = source_file.read_text(encoding="utf-8")
     values = json.loads(VALUES.read_text(encoding="utf-8"))
+    declared = json.loads(DECLARED.read_text(encoding="utf-8")) if declared_keys(source) else {}
     verdicts = node_verdicts(json.loads(JUDGEMENT.read_text(encoding="utf-8")))
-    keys = embedded_keys(source)
-    texts = {key: value_text(values, key) for key in keys}
-    definitions = ["\\newcommand{\\val}[1]{\\csname val@#1\\endcsname}"]
-    definitions += [f"\\expandafter\\def\\csname val@{key}\\endcsname{{{_tex(text)}}}" for key, text in texts.items()]
+    texts = embedded_texts(source, values, declared)
+    definitions = ["\\newcommand{\\val}[1]{\\csname val@#1\\endcsname}", "\\newcommand{\\decl}[1]{\\csname decl@#1\\endcsname}"]
+    definitions += [f"\\expandafter\\def\\csname {name.replace('decl:', 'decl@', 1) if name.startswith('decl:') else 'val@' + name}\\endcsname{{{_tex(text)}}}"
+                    for name, text in texts.items()]
     (source_file.parent / "values.tex").write_text("\n".join(definitions + ["\\newcommand{\\target}[2]{#2}", "\\newcommand{\\negtarget}[2]{#2}"]) + "\n",
                                                    encoding="utf-8")
-    colors = {"true": "black", "false": "blue"}
     review = definitions + ["\\usepackage[dvipdfmx]{color}", "\\newcounter{sentence}",
                             "\\newcommand{\\target}[2]{\\stepcounter{sentence}{\\color{\\csname color@#1\\endcsname}#2}\\textsuperscript{\\tiny\\thesentence}}",
                             "\\let\\negtarget\\target"]
-    review += [f"\\expandafter\\def\\csname color@{node}\\endcsname{{{colors.get(verdict, 'red')}}}" for node, verdict in verdicts.items()]
+    review += [f"\\expandafter\\def\\csname color@{node}\\endcsname{{{'black' if verdict in ('true', 'false') else 'red'}}}" for node, verdict in verdicts.items()]
     review += [f"\\expandafter\\def\\csname color@{node}\\endcsname{{red}}" for _, node, _ in sentences(source) if node not in verdicts]
     (source_file.parent / "values_review.tex").write_text("\n".join(review) + "\n", encoding="utf-8")
     (source_file.parent / "review.tex").write_text(source.replace("\\input{values}", "\\input{values_review}"), encoding="utf-8")
@@ -181,11 +195,13 @@ def condition_definitions(names: set[str]) -> str:
 
 
 def sentence_judgements(model: str, pointed: list[tuple[str, str, bool]], verdicts: dict[str, str], definitions: set[str], values: dict,
-                        claims: str) -> list[dict]:
+                        declared: dict, claims: str) -> list[dict]:
     """文ごとの、LLM の判定（文、判定、理由）。文の埋め込みは、値に置き換え、鍵と値の並びも添えて見せる。"""
     def shown(text: str) -> str:
-        embedded = ", ".join(f"{key} = {value_text(values, key)}" for key in VALUE.findall(text))
-        return VALUE.sub(lambda match: value_text(values, match[1]), text) + (f" (embedded values: {embedded})" if embedded else "")
+        embedded = [f"{key} = {value_text(values, key)}" for key in VALUE.findall(text)]
+        embedded += [f"{key} = {value_text(declared, key)} (declared)" for key in DECLARED_VALUE.findall(text)]
+        replaced = DECLARED_VALUE.sub(lambda match: value_text(declared, match[1]), VALUE.sub(lambda match: value_text(values, match[1]), text))
+        return replaced + (f" (embedded values: {', '.join(embedded)})" if embedded else "")
     question = (f"Target claims and declarations (Lean 4):\n\n{claims}\n\nReliability-condition definitions applied by the conditions (C) in the tree:\n\n"
                 f"{condition_definitions(definitions)}\n\nVerdicts of the nodes:\n\n"
                 + "\n".join(f"{node}: {verdict}" for node, verdict in verdicts.items())
@@ -205,10 +221,10 @@ def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, li
     source = _git("show", f"{commit}:{source_path}")
     judged_commit = _git("log", "-1", "--format=%H", commit, "--", JUDGEMENT.as_posix()).strip()
     values = json.loads(_git("show", f"{judged_commit}:{VALUES.as_posix()}"))
+    declared = json.loads(_git("show", f"{judged_commit}:{DECLARED.as_posix()}")) if declared_keys(source) else {}
     tree = json.loads(_git("show", f"{judged_commit}:{JUDGEMENT.as_posix()}"))
     verdicts = node_verdicts(tree)
     pointed = sentences(source)
-    keys = embedded_keys(source)
     activities = [activity for page in json.loads(github._gh("api", "--paginate", "--slurp",
                                                               f"repos/{repository}/activity?ref={github.BRANCH}&per_page=100")) for activity in page]
     from .agent_log import rewrite_count
@@ -216,8 +232,8 @@ def paper_check(repository: str, source_path: str, model: str) -> tuple[dict, li
              "sentences": [(text, node) for text, node, _ in pointed],
              "unpointedSentences": unpointed_sentences(source) + [text for text, node, _ in pointed if node not in verdicts],
              "embeddedValueChecksums": [tuple(pair) for pair in json.loads(archive.read("embedded.json"))],
-             "judgedValueChecksums": [(key, _sha(value_text(values, key))) for key in keys],
+             "judgedValueChecksums": [(name, _sha(text)) for name, text in embedded_texts(source, values, declared).items()],
              "writtenNumbers": written_numbers(source), "falseNodes": sorted(node for node, verdict in verdicts.items() if verdict == "false"),
              "negatedSentences": [text for text, _, negated in pointed if negated], "mainRewriteCount": rewrite_count(activities)}
     claims = "\n\n".join(lean_without_comments(_git("show", f"{judged_commit}:{path.as_posix()}")) for path in (DECLARATIONS, TARGET_CLAIMS))
-    return check, sentence_judgements(model, pointed, verdicts, tree_definitions(tree), values, claims)
+    return check, sentence_judgements(model, pointed, verdicts, tree_definitions(tree), values, declared, claims)

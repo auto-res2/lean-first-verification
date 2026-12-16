@@ -737,6 +737,12 @@ def _filled(node: dict, claims: dict[str, dict]) -> dict:
     return node | {"verdict": "false" if "false" in verdicts else "undetermined" if "undetermined" in verdicts else "true", "children": children}
 
 
+def declared() -> dict:
+    """宣言（Declarations.lean）の、名前空間の外にある値の定義の、名前 → 値（論文の \\decl{鍵} が引く）。judge の後に呼ぶ（Values を build した後）。"""
+    with tempfile.TemporaryDirectory() as folder:
+        return _lean_judge(declarations.LEAN, Path(folder) / "Declared.lean", "#declared Declarations", "Declarations")
+
+
 def judge(root: str, module: str = "TargetClaims") -> dict:
     """Values.lean を組み、根の T（モジュール module の定義）の木の判定を出す。
     #judgeTree で木の形を出し、C ごとに #judge を別の Lean で同時に動かして、木にはめる。C には、判定にかかった秒数（seconds）を付ける。"""

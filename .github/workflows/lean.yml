@@ -55,6 +55,21 @@ jobs:
           '
         working-directory: examples/scigym_v4/formal/lean
 
+      # 宣言の値（論文の \decl{鍵} が引く）を、例の研究の宣言から書き出せるかを確かめる
+      - name: 宣言の値を書き出す
+        run: |
+          printf 'import Judge\nimport Declarations\n#declared Declarations\n' > Declared.lean
+          lake env lean Declared.lean | tail -1 > declared.json
+          python3 -c '
+          import json
+          declared = json.load(open("declared.json"))
+          assert declared["servedModel"] == "Qwen3-0.6B-Q8_0", declared["servedModel"]
+          assert dict(declared["settings"]["request"])["max_tokens"] == "4096" and declared["settings"]["seed"] == 0, declared["settings"]
+          assert declared["meanP"]["tolerance"] == "1/1000000000" and declared["meanP"]["runCount"] == 1 and "compute" not in declared["meanP"], declared["meanP"]
+          assert "json" not in declared and not [name for name in declared if "." in name], sorted(declared)
+          '
+        working-directory: examples/scigym_v4/formal/lean
+
       # C ごとに並列に判定して木にはめた結果が、1 本の Lean で木全体を判定した結果と同じかを、小さな記録で確かめる
       - name: 並列の判定を、1 本の判定と比べる
         run: uv run --python 3.13 python "$GITHUB_WORKSPACE/tests/lean/compare_judges.py"
