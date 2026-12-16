@@ -41,6 +41,36 @@ def test_lean_literal_defines_each_shared_value_once():
                      'def observed1 : ObservedValue := { location := "m", checksum := (some "d"), number := none, fields := [] }']
 
 
+def test_the_record_is_split_into_observations_and_checks(monkeypatch):
+    monkeypatch.setitem(record.STRUCTURES, "Record", [("modelDownloads", "List ObservedValue"), ("agentLog", "List ObservedValue")])
+    monkeypatch.setattr(record, "CHECK_FIELDS", ("agentLog",))
+    value = {"location": "m", "checksum": "c", "number": None, "fields": []}
+    values = {"modelDownloads": [value], "agentLog": [value, value | {"checksum": "d"}], "server": {"chatTemplateCheck": {"mismatchedPromptCount": 3}}}
+    shared = {}
+    observations = record.observations_lean(values, shared)
+    assert "def modelDownloads : List ObservedValue := [observed0]" in observations and "agentLog" not in observations
+    checks = record.checks_lean(values, {literal: f"Observations.{name}" for literal, name in shared.items()})
+    assert "def agentLog : List ObservedValue := [Observations.observed0, observed1]" in checks
+    assert "def mismatchedPromptCount : ℕ := 3" in checks and "import Observations" in checks
+    assembled = record.values_lean()
+    assert "modelDownloads := Observations.modelDownloads" in assembled and "agentLog := Checks.agentLog" in assembled
+    assert "mismatchedPromptCount := Checks.mismatchedPromptCount" in assembled
+
+
+def test_merged_puts_the_check_results_into_the_record():
+    observed = {"calls": [], "server": {"chatTemplateCheck": {"responseCount": 2, "mismatchedPromptCount": 2}}}
+    checks = {key: [] for key in record.CHECK_FIELDS} | {"mismatchedPromptCount": 1}
+    values = record.merged(observed, checks)
+    assert values["server"]["chatTemplateCheck"] == {"responseCount": 2, "mismatchedPromptCount": 1}
+    assert values["codeChecks"] == [] and values["calls"] == []
+
+
+def test_the_record_fields_are_either_observations_or_checks():
+    names = [name for name, _ in record.STRUCTURES["Record"]]
+    assert set(record.CHECK_FIELDS) <= set(names)
+    assert "server" not in record.CHECK_FIELDS
+
+
 def test_lean_string_escapes():
     assert record.lean_string('a"b\\c\nd\x01') == '"a\\"b\\\\c\\nd\\x01"'
 
@@ -121,12 +151,12 @@ def test_interaction_checks_read_the_declared_arguments(monkeypatch):
     problem = _row(("problem", _str("p1")))
     points = {"type": "list", "address": 3, "items": [_row(("signal", _number(2.0)), ("pert_A", _number(0.05)))]}
     raw = [{"arguments": {"problem": problem, "points": points}}]
-    checks = record.Builder.__new__(record.Builder).interaction_checks([{"function": "steps.experiment"}], raw)
+    checks = record.interaction_checks([{"function": "steps.experiment"}], raw)
     assert checks == [{"function": "steps.experiment", "environment": record.observed_value(problem)["checksum"],
                        "inputs": [("signal", Fraction(2)), ("pert_A", Fraction(1, 20))]}]
     raw = [{"arguments": {"problem": {"type": "dict", "address": 9}, "points": points}}]
     with pytest.raises(ValueError):
-        record.Builder.__new__(record.Builder).interaction_checks([{"function": "steps.experiment"}], raw)
+        record.interaction_checks([{"function": "steps.experiment"}], raw)
 
 
 def test_training_checks_collect_the_epochs_inside_each_call(monkeypatch):
@@ -138,7 +168,7 @@ def test_training_checks_collect_the_epochs_inside_each_call(monkeypatch):
            {"arguments": {"theta": theta, "y": y, "keep": keep}, "parent": 0},
            {"arguments": {"theta": theta, "y": y, "keep": keep}, "parent": None}]
     calls = [{"function": name} for name in ("steps.fit", "steps.step", "steps.step", "steps.step")]
-    assert record.Builder.__new__(record.Builder).training_checks(calls, raw) == [
+    assert record.training_checks(calls, raw) == [
         {"function": "steps.fit", "data": ["t", "y"], "epochRows": [["t1", "t2", "y1", "y2"]] * 2}]
 
 
@@ -182,9 +212,10 @@ def test_vllm_values_come_from_the_log_lines_with_the_response_id(stored, tmp_pa
         ([], None, False, None)]
     checked = builder.server(server, exchanges)
     assert (checked["contextLength"], checked["concurrentRequestCount"], checked["processedRequestCount"]) == (64, 4, 2)
-    # b は、サーバーのプロンプトに bos_token が無いので、一致しない
     assert checked["chatTemplateCheck"] == {"templateChecksum": record._sha(VLLM_TEMPLATE.encode()), "thinking": True, "responseCount": 2,
-                                            "mismatchedPromptCount": 1}
+                                            "mismatchedPromptCount": 2}
+    # b は、サーバーのプロンプトに bos_token が無いので、一致しない（数えるのは検証の側）
+    assert record.chat_template_mismatches(server, exchanges) == 1
 
 
 def test_the_remote_run_takes_the_tree_of_the_declared_commit(stored, tmp_path, monkeypatch):

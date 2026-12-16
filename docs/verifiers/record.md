@@ -1,9 +1,15 @@
 # 記録の組み立てと判定（verify）
 
-役目: 実験の run の artifact と各検証器の結果から、Lean の記録（ML研究の信頼性条件の `Record`）を組み、`formal/lean/Values.lean` に書く。
-長い並び（64 個を超えるもの）は、64 個ずつに分け、それぞれを `Values.part<番号>` の定義にして、`Values.record` はその名前を `++` でつなぐ（1 つの定義が大きいと、Lean のコンパイルが深く再帰して止まるため）。
-観測した値（`ObservedValue`）は、同じものが何度も出る（同じ値が、いくつもの呼び出しに渡される）ので、種類ごとに 1 回だけ `Values.observed<番号>` の定義にして、使う所はその名前にする（Values.lean が短くなり、ビルドが速くなる）。
-そのうえで、`schema/Judge.lean` の `#judgeTree` と `#judge` で、ターゲット主張の木を判定し、`formal/judgement.json` に書く。
+役目: Lean の記録（ML研究の信頼性条件の `Record`）を作り、ターゲット主張の木を判定する。順に、次のことをする。
+
+1. 記録の組み立て（`Builder.build`）: Lean に渡す情報を集めるだけ。実験の run の artifact の読み取り（呼び出し、プロセス、ファイルの操作、メモリ、環境、出力、推論サーバー、文献の該当箇所の文）と、artifact の外の事実（実験の run の数、artifact の digest、宣言のチェックサム、リモートの実行のコードのツリー、宣言の commit）。欄ごとに `Observations.<欄>` の定義にして、`formal/lean/Observations.lean` に書く。
+2. 検証（`check`）: 検証器の結果の欄（`CHECK_FIELDS`。仕様の検査、文献の判定、agent のログの照合、プロンプトのひな形の照合、取り出しの照合、集計の値の照合、学習とやり取りの照合）と、chat template に合わないプロンプトの数。どの検証も、ほかの検証の結果を使わないので、8 個ずつ同時に回す。同じ間に、`Observations.lean` をビルドする。結果は、欄ごとに `Checks.<欄>` の定義にして、`formal/lean/Checks.lean` に書く。
+3. `formal/lean/Values.lean` は、2 つの欄から `Values.record` を組むだけ（推論サーバーの欄は、合わないプロンプトの数を `Checks` のもので上書きする）。記録の全体は `formal/values.json` にも書く。
+4. `schema/Judge.lean` の `#judgeTree` と `#judge` で、ターゲット主張の木を判定し、`formal/judgement.json` に書く。
+
+長い並び（64 個を超えるもの）は、64 個ずつに分け、それぞれを `part<番号>` の定義にして、欄の定義はその名前を `++` でつなぐ（1 つの定義が大きいと、Lean のコンパイルが深く再帰して止まるため）。
+観測した値（`ObservedValue`）は、同じものが何度も出る（同じ値が、いくつもの呼び出しに渡される）ので、種類ごとに 1 回だけ `observed<番号>` の定義にして、使う所はその名前にする（ファイルが短くなり、ビルドが速くなる）。`Checks.lean` は、`Observations.lean` で定義した値を、その名前で参照する。
+研究のリポジトリの `formal/lean/lakefile.toml` には、`Observations`、`Checks`、`Values` の lean_lib が要る。
 
 元のコード: `verifiers/record.py`、`__main__.py` の `verify`、`schema/Judge.lean`。
 
@@ -17,7 +23,7 @@
 | `exchanges` | 中継の記録。送った関数は、プロンプトと同じ中身のファイルを読み、レスポンスと同じ中身のファイルを書いた呼び出しの関数（同じ組が何度もあれば、呼び出しの順に 1 つずつ。無ければ、プロンプトと同じ中身のファイルを最初に読んだ呼び出しの関数）。版とキャッシュのトークンの数は、推論サーバーの応答から取る。サンプリングの設定値、シード、打ち切りは、llama.cpp なら応答から、vLLM（`kind: "vllm"`）なら、応答と同じ id のログの行と、トークンの数から取る（[../observation/inference_server.md](../observation/inference_server.md)） |
 | `server.chatTemplateCheck` | 推論サーバーの chat template（llama.cpp は `/props`、vLLM は記録した `chat_template_file`）を、リクエストの messages に当て、モデルの入力のプロンプト（llama.cpp は応答、vLLM はログ）と比べる |
 | `remoteRun` | 別の計算機で動かした run で、runner が書いた `remote_run.json`。`declaredCodeChecksum` は、宣言した commit の tree（`git rev-parse <commit>^{tree}`）を、ここで計算する。無ければ `none` |
-| `codeChecks` | 仕様 S ごとに、仕様 S の検査、コードの場所、型、値の範囲、構成、振る舞い、LLM as a judge（仕様を 8 個ずつ同時に回す。ほとんどの時間は LLM と GitHub の返事を待つため）。構成の違反は、逆向きのもの（`outsideConfiguration`）とほか（`missingFromCode`）に、振る舞いの違反は、副作用（`undeclaredSideEffects`）とほか（`hiddenFailures`）に分ける |
+| `codeChecks` | 仕様 S ごとに、仕様 S の検査、コードの場所、型、値の範囲、構成、振る舞い、LLM as a judge（検証。ほかの検証と一緒に、8 個ずつ同時に回す）。構成の違反は、逆向きのもの（`outsideConfiguration`）とほか（`missingFromCode`）に、振る舞いの違反は、副作用（`undeclaredSideEffects`）とほか（`hiddenFailures`）に分ける |
 | `literatureEntries`、`literatureJudgements` | 宣言した記載（`DeclaredEntry`）ごとに、場所（`<識別子と版>/<原稿の中のパス>#L<始め>-L<終わり>`）の行を、実験の実行が取得した原稿から読む。LLM as a judge が、読んだ文が宣言した意味を支えるかを判定する |
 | `agentLog` | Agent のログのブランチの照合（[agent_log.md](agent_log.md)）と、検索の MCP ツールの結果にある文献、検索を通さない文献の取得の数 |
 
@@ -36,7 +42,7 @@ C は記録だけを受け取り、ほかの C の判定を使わない。なの
 次に、C の名前ごとに 1 回、`#judge <C> Values.record` を動かす（同時に動かす数は、計算機のコアの数）。木の 2 か所に出る C も、判定は 1 回。
 最後に、C の判定を木にはめ、C の外の節を、上の規則で子の判定からまとめ直す。C には、判定にかかった秒数（`seconds`。Lean の起動を含む）を付ける。
 
-偽の R には、反例（`counterexamples`）を付ける。本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素が、Values.lean の L の何番目か（1 から数える）。
+偽の R には、反例（`counterexamples`）を付ける。本体が「どの x ∈ L でも P x」なら、P を満たさない L の要素が、記録の L の何番目か（1 から数える）。
 この形の R は、L を先頭から 1 回なめて P を満たさない要素を集め、その有無で真偽を決める。真偽と反例を、1 回の計算で出す。
 入れ子なら、内側の番号も続ける（例: `record.series の 3 番目、その中の 5 番目`）。1 段ごとに 20 個まで出し、残りは数だけ書く。
 「かつ」の R は、偽の項の反例。ほかの形（存在、含意の前提で止まるもの、等式）は、反例を出さない。反例が取れなくても、判定は変えない。
@@ -55,4 +61,4 @@ C は記録だけを受け取り、ほかの C の判定を使わない。なの
 
 ## 時間の内訳
 
-verify は、工程ごとの秒数を「時間 <工程>: <秒> s」の行でログに出す（記録の組み立て、仕様の検査、文献の判定、Values.lean の書き出し、Values.lean のビルド、判定）。
+verify は、工程ごとの秒数を「時間 <工程>: <秒> s」の行でログに出す（記録の組み立て、Observations.lean の書き出し、各ビルド、検証の全体、検証ごと（仕様の検査は、仕様と検査ごと）、判定）。

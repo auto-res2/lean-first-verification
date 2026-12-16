@@ -1,4 +1,6 @@
-"""Lean に渡す記録（Record）を、実験の artifact と各検証器から組み立て、formal/lean/Values.lean に書く。
+"""Lean に渡す記録（Record）を作り、formal/lean に書く。
+記録の組み立て（Builder.build）は、artifact と、artifact の外の事実（GitHub の記録、宣言の commit）を集めるだけで、Observations.lean に書く。
+検証器の結果（CHECK_FIELDS）は、check が、Observations.lean のビルドと同時に作り、Checks.lean に書く。Values.lean は、2 つから Values.record を組むだけ。
 
 値の取り方（記録の型の説明は、ML研究の信頼性条件の Record）:
 - 呼び出し（calls）は、OS の観測の記録の、実験コードの関数の呼び出し。関数の名前は「ファイルの名前.関数の名前」。
@@ -25,6 +27,7 @@
 値が取れなかった欄は、その欄の行が成り立たない値にし、理由を formal/values_errors.json に残す。
 """
 import ast
+import functools
 import hashlib
 import json
 import os
@@ -288,19 +291,21 @@ class Builder:
         output = f"outputs/{path}"
         return self.read(output).decode(errors="replace") if output in self.names else None
 
-    def build(self, judge_model: str, connecting_path: str) -> dict:
+    def build(self) -> dict:
+        """記録の組み立て。Lean に渡す記録のうち、artifact と、artifact の外の事実（GitHub の記録、宣言の commit）を集めたもの。
+        検証器の結果（CHECK_FIELDS）は入れない（check が、この後に作る）。検証器が読む artifact の中身は、Builder に残す。"""
         started = time.monotonic()
         repository, mode = self.repository, self.mode
-        prepared = self.json("prepared.json")
+        self.prepared = prepared = self.json("prepared.json")
         self.prepared_checksums = {entry["path"]: entry["checksum"] for entry in prepared if "path" in entry}
         trace = self.json("observed_operations.json")
         events = trace["events"]
+        self.raw_calls = trace["calls"] or []
         usage = self.json("usage.json")
-        server = self.json("inference_server.json") if "inference_server.json" in self.names else None
+        self.inference_server = server = self.json("inference_server.json") if "inference_server.json" in self.names else None
         calls = self.calls(trace)
         exchanges = self.exchanges(calls, prepared, server)
-        metrics = json.loads(self.read(github.OUTPUT_PATH), parse_float=Fraction)
-        experiment_runs = self.attempt("experimentRunCount", lambda: github.experiment_run_count(repository, mode, ""), 0)
+        self.metrics = metrics = json.loads(self.read(github.OUTPUT_PATH), parse_float=Fraction)
         record = {
             "artifact": self.attempt("artifact", lambda: github.artifact_digest(repository, mode, ""), {"digest": ""}),
             "downloadedArtifactDigest": self.attempt("downloadedArtifactDigest", lambda: github.downloaded_artifact_digest(repository, mode, ""), "?"),
@@ -322,44 +327,32 @@ class Builder:
             "folderOperations": self.folder_operations(events),
             "fileWriters": self.file_writers(events),
             "connections": sorted({(event["address"], event["port"]) for event in events if event["operation"] == "connect"}),
-            "codeChecks": self.code_checks(judge_model, connecting_path),
             "server": self.server(server, exchanges),
             "exchanges": exchanges,
-            "promptTemplateChecks": self.prompt_template_checks(calls, trace["calls"] or []),
-            "extractionChecks": self.extraction_checks(calls, trace["calls"] or []),
             "outputs": [(key, [value] if isinstance(value, Fraction) else value) for key, value in metrics.items()
                         if isinstance(value, Fraction) or (isinstance(value, list) and all(isinstance(v, (Fraction, int)) and not isinstance(v, bool) for v in value))],
             "outputFlags": [(key, value) for key, value in metrics.items() if isinstance(value, list) and value and all(isinstance(v, bool) for v in value)],
-            "experimentRunCount": experiment_runs,
-            "runValueChecks": self.run_value_checks(calls, metrics, experiment_runs),
-            "agentLog": self.agent_log(prepared),
+            "experimentRunCount": self.attempt("experimentRunCount", lambda: github.experiment_run_count(repository, mode, ""), 0),
             "rows": sorted({value["sha256"]: value["rows"] for original in trace["calls"] or []
                             for value in _arrays((original.get("arguments") or {}) | {"": original.get("returned")})}.items()),
-            "trainingChecks": self.training_checks(calls, trace["calls"] or []),
-            "interactionChecks": self.interaction_checks(calls, trace["calls"] or []),
-            "modelStructures": [], "trialScores": [], "saveEpochs": [], "modelStates": [], "selectiveChecks": [],
-            "paperCheck": EMPTY_PAPER_CHECK, "paperJudgements": [],
+            "modelStructures": [], "trialScores": [], "saveEpochs": [], "modelStates": [],
             "literatureDownloads": [{"source": entry["source"], "checksum": entry["checksum"]} for entry in self.json("literature.json")]
             if "literature.json" in self.names else [],
-            "literatureComparisons": [],
+            "literatureEntries": self.attempt("literatureEntries", self.literature_entries, []),
         }
-        literature_started = time.monotonic()
-        entries, judgements = self.attempt("literatureEntries", lambda: self.literature(judge_model), ([], []))
-        report_time("文献の判定", literature_started)
         report_time("記録の組み立て", started)
-        return record | {"literatureEntries": entries, "literatureJudgements": judgements}
+        return record
 
-    def literature(self, judge_model: str) -> tuple[list[dict], list[dict]]:
-        """宣言した記載ごとに、宣言した場所の文を、取得した文献から読み、LLM as a judge に、宣言した意味を支えるかを判定させる。"""
-        entries, judgements = [], []
+    def literature_entries(self) -> list[dict]:
+        """宣言した記載ごとの、宣言した場所の文（取得した文献から読む）。宣言した意味は、文献の判定（check）のために Builder に残す。"""
+        entries, self.literature_meanings = [], []
         for entry in literature.declared_entries():
             source, path, first, last = literature.parse_location(entry["location"])
             data = self.read(f"literature/{literature_file_name(source)}")
             content = literature.entry_content(literature.archive_files(data), path, first, last)
             entries.append({"source": source, "location": entry["location"], "content": content, "headers": []})
-            verdict = literature.meaning_judgement(judge_model, content, entry["meaning"])["verdict"]
-            judgements.append({"location": entry["location"], "aspect": "meaning", "verdict": verdict})
-        return entries, judgements
+            self.literature_meanings.append(entry["meaning"])
+        return entries
 
     def calls(self, trace: dict) -> list[dict]:
         events = trace["events"]
@@ -395,39 +388,6 @@ class Builder:
                 made[returned["address"]] = (seed["value"], returned["type"])
         return result
 
-    def interaction_checks(self, calls: list[dict], raw: list[dict]) -> list[dict]:
-        checks = []
-        for declared in declarations.declared_values("DeclaredInteraction",
-                                                     {"function": "function.name", "environment": "environmentArgument", "inputs": "inputsArgument"}):
-            for call, original in zip(calls, raw):
-                if call["function"] != declared["function"]:
-                    continue
-                arguments = original.get("arguments") or {}
-                environment = arguments.get(declared["environment"])
-                if environment is None or not _readable(environment):
-                    raise ValueError(f"{declared['function']} の環境の値（引数 {declared['environment']}）が読めない")
-                checks.append({"function": declared["function"], "environment": observed_value(environment)["checksum"],
-                               "inputs": _numbers(arguments.get(declared["inputs"]))})
-        return checks
-
-    def training_checks(self, calls: list[dict], raw: list[dict]) -> list[dict]:
-        checks = []
-        for declared in declarations.declared_values("DeclaredTraining", {"function": "function.name", "epoch": "epochFunction"}):
-            epochs: dict[int, list[list[str]]] = {}
-            for index, call in enumerate(calls):
-                if call["function"] != declared["epoch"]:
-                    continue
-                # 外側をたどり、いちばん近い学習の関数の呼び出しに付ける
-                outer = raw[index].get("parent")
-                while outer is not None and calls[outer]["function"] != declared["function"]:
-                    outer = raw[outer].get("parent")
-                if outer is not None:
-                    epochs.setdefault(outer, []).append([row for value in _arrays(raw[index].get("arguments") or {}) for row in value["rows"]])
-            checks += [{"function": declared["function"], "data": [value["sha256"] for value in _arrays(raw[index].get("arguments") or {})],
-                        "epochRows": epochs.get(index, [])}
-                       for index, call in enumerate(calls) if call["function"] == declared["function"]]
-        return checks
-
     def folder_operations(self, events: list[dict]) -> list[dict]:
         """フォルダごと（ファイルの上のフォルダ、すべての段）の、読み書きした関数と、ファイルの数。"""
         counted: dict[tuple[str, str, str], set[str]] = {}
@@ -453,33 +413,6 @@ class Builder:
             if event["operation"] in github.WRITE_OPERATIONS and event["path"]:
                 writers.setdefault(event["path"], set()).add(event["writer"] or "(不明)")
         return [(path, sorted(functions)) for path, functions in sorted(writers.items())]
-
-    def code_checks(self, judge_model: str, connecting_path: str) -> list[dict]:
-        """仕様ごとの検査。ほとんどの時間は LLM と GitHub の返事を待つので、CODE_CHECK_WORKERS 個ずつ同時に回す。"""
-        started = time.monotonic()
-        with ThreadPoolExecutor(max_workers=CODE_CHECK_WORKERS) as pool:
-            checks = list(pool.map(lambda name: self.code_check(name, judge_model, connecting_path), declarations.specification_names()))
-        report_time("仕様の検査", started)
-        return checks
-
-    def code_check(self, name: str, judge_model: str, connecting_path: str) -> dict:
-        repository, mode = self.repository, self.mode
-        return {
-            "specification": name,
-            "specificationCheck": self.attempt(f"{name}.specificationCheck", lambda: specification.specification_check(repository, mode, "", name),
-                                               {"built": False, "declarationsOutsideLibrary": ["(検査できなかった)"], "namesMissingFromLibrary": []}),
-            "codeLocationFound": self.attempt(f"{name}.codeLocationFound", lambda: code_location.code_location_check(repository, mode, "", name), False),
-            "typeCheck": self.attempt(f"{name}.typeCheck", lambda: types.type_check(repository, mode, "", name), {"verdict": "error", "reason": "検査できなかった"}),
-            "rangeCheck": self.attempt(f"{name}.rangeCheck", lambda: value_range.range_check(repository, mode, "", name),
-                                       {"verdict": "error", "reason": "検査できなかった", "notChecked": []}),
-            "configurationCheck": self.attempt(f"{name}.configurationCheck",
-                                               lambda: configuration_record(configuration.configuration_check(repository, mode, "", name)),
-                                               {"missingFromCode": ["(検査できなかった)"], "outsideConfiguration": [], "forwardedToJudge": []}),
-            "behaviorCheck": self.attempt(f"{name}.behaviorCheck", lambda: behavior_record(behavior.behavior_check(repository, mode, "", name)),
-                                          {"hiddenFailures": ["(検査できなかった)"], "undeclaredSideEffects": []}),
-            "judgement": self.attempt(f"{name}.judgement", lambda: llm_judge.code_llm_judgement(repository, mode, "", name, connecting_path, judge_model),
-                                      {"verdict": "inconclusive", "reason": "判定が取れなかった"}),
-        }
 
     def remote_run(self) -> dict | None:
         if "remote_run.json" not in self.names:
@@ -568,15 +501,7 @@ class Builder:
         pattern = config.get("processed_pattern", config["log_pattern"])
         log = self.server_log()
         template = server.get("chatTemplate", props.get("chat_template", ""))
-        compiled = _chat_template_environment().from_string(template)
         succeeded = [exchange for exchange in exchanges if exchange["status"] == 200]
-        mismatched = 0
-        for exchange in succeeded:
-            try:
-                rendered = compiled.render(messages=exchange["_messages"], add_generation_prompt=True, **config.get("template_variables", {}))
-            except jinja2.TemplateError:
-                rendered = None
-            mismatched += rendered != exchange["_verbosePrompt"]
         sampled = server["usage"]["sampled"]
         return {"address": server.get("address", ""), "archive": archive, "command": server["command"],
                 "parallelism": server["usage"]["configured"], "sampledUsage": {key: sampled[key] for key, _ in STRUCTURES["SampledUsage"]},
@@ -584,56 +509,194 @@ class Builder:
                 "contextLength": _context_length(server, config), "concurrentRequestCount": _concurrency(server, config, log),
                 "loadedModelChecksum": server["loadedModel"]["checksum"],
                 "processedRequestCount": sum(bool(re.search(pattern, line)) for line in log.splitlines()),
+                # 合わないプロンプトの数は検証（check の chat_template_mismatches）が数え、Values.lean で上書きする。上書きされなければ、すべて合わない
                 "chatTemplateCheck": {"templateChecksum": _sha(template.encode()), "thinking": True, "responseCount": len(succeeded),
-                                      "mismatchedPromptCount": mismatched}}
+                                      "mismatchedPromptCount": len(succeeded)}}
 
-    def prompt_template_checks(self, calls: list[dict], raw: list[dict]) -> list[dict]:
-        checks: dict[str, dict] = {}
+
+# 検証器の結果の欄。記録の組み立て（Builder.build）には入れず、check が、その後に、Observations.lean のビルドと同時に作る
+CHECK_FIELDS = ("codeChecks", "promptTemplateChecks", "extractionChecks", "runValueChecks", "agentLog", "trainingChecks", "interactionChecks",
+                "selectiveChecks", "paperCheck", "paperJudgements", "literatureJudgements", "literatureComparisons")
+
+
+def check(builder: Builder, record: dict, judge_model: str, connecting_path: str) -> dict:
+    """検証器の結果（CHECK_FIELDS の欄と、chat template に合わないプロンプトの数 mismatchedPromptCount）。record は、記録の組み立ての結果。
+    どの検証も、記録と artifact と宣言だけを読み、ほかの検証の結果を使わないので、CODE_CHECK_WORKERS 個ずつ同時に回す。秒数は、検証ごとにログに出す。"""
+    started = time.monotonic()
+    calls, raw = record["calls"], builder.raw_calls
+    names = declarations.specification_names()
+    tasks = {
+        "mismatchedPromptCount": lambda: chat_template_mismatches(builder.inference_server, record["exchanges"]),
+        "promptTemplateChecks": lambda: prompt_template_checks(builder, calls, raw),
+        "extractionChecks": lambda: extraction_checks(builder, calls, raw),
+        "runValueChecks": lambda: run_value_checks(calls, builder.metrics, builder.mode),
+        # 学習とやり取りは、どちらも宣言を同じファイル（DeclaredValues.lean）で問い合わせるので、続けて回す
+        "trainingAndInteractionChecks": lambda: (training_checks(calls, raw), interaction_checks(calls, raw)),
+        "agentLog": lambda: agent_log(builder),
+        "literatureJudgements": lambda: builder.attempt(
+            "literatureJudgements", lambda: literature_judgements(record["literatureEntries"], builder.literature_meanings, judge_model), []),
+        **{f"codeChecks.{name}": functools.partial(code_check, builder, name, judge_model, connecting_path) for name in names},
+    }
+
+    def run(name: str):
+        task_started = time.monotonic()
+        value = tasks[name]()
+        report_time(f"検証 {name}", task_started)
+        return value
+
+    with ThreadPoolExecutor(max_workers=CODE_CHECK_WORKERS) as pool:
+        results = dict(zip(tasks, pool.map(run, tasks)))
+    report_time("検証", started)
+    training, interaction = results.pop("trainingAndInteractionChecks")
+    return {key: value for key, value in results.items() if not key.startswith("codeChecks.")} | {
+        "codeChecks": [results[f"codeChecks.{name}"] for name in names], "trainingChecks": training, "interactionChecks": interaction,
+        "selectiveChecks": [], "paperCheck": EMPTY_PAPER_CHECK, "paperJudgements": [], "literatureComparisons": []}
+
+
+def merged(record: dict, checks: dict) -> dict:
+    """記録の組み立ての結果に、検証器の結果をはめた、記録の全体（values.json の形）。"""
+    server = record["server"]
+    return record | {key: checks[key] for key in CHECK_FIELDS} | {
+        "server": server | {"chatTemplateCheck": server["chatTemplateCheck"] | {"mismatchedPromptCount": checks["mismatchedPromptCount"]}}}
+
+
+def literature_judgements(entries: list[dict], meanings: list[list[str]], judge_model: str) -> list[dict]:
+    """宣言した記載ごとに、宣言した場所の文が、宣言した意味を支えるかを、LLM as a judge に判定させる。"""
+    return [{"location": entry["location"], "aspect": "meaning", "verdict": literature.meaning_judgement(judge_model, entry["content"], meaning)["verdict"]}
+            for entry, meaning in zip(entries, meanings)]
+
+
+def chat_template_mismatches(server: dict | None, exchanges: list[dict]) -> int:
+    """成功したやりとりのうち、chat template をメッセージに当てたものが、推論サーバーが受け取ったプロンプトと違うものの数。"""
+    if server is None:
+        return 0
+    config = _server_config()
+    template = server.get("chatTemplate", server["queries"].get("props", {}).get("chat_template", ""))
+    compiled = _chat_template_environment().from_string(template)
+    mismatched = 0
+    for exchange in exchanges:
+        if exchange["status"] != 200:
+            continue
+        try:
+            rendered = compiled.render(messages=exchange["_messages"], add_generation_prompt=True, **config.get("template_variables", {}))
+        except jinja2.TemplateError:
+            rendered = None
+        mismatched += rendered != exchange["_verbosePrompt"]
+    return mismatched
+
+
+def code_check(builder: Builder, name: str, judge_model: str, connecting_path: str) -> dict:
+    """仕様 name の検査。検査ごとの秒数をログに出す。"""
+    repository, mode = builder.repository, builder.mode
+
+    def timed(key: str, compute, fallback):
+        started = time.monotonic()
+        value = builder.attempt(f"{name}.{key}", compute, fallback)
+        report_time(f"検証 {name}.{key}", started)
+        return value
+
+    return {
+        "specification": name,
+        "specificationCheck": timed("specificationCheck", lambda: specification.specification_check(repository, mode, "", name),
+                                           {"built": False, "declarationsOutsideLibrary": ["(検査できなかった)"], "namesMissingFromLibrary": []}),
+        "codeLocationFound": timed("codeLocationFound", lambda: code_location.code_location_check(repository, mode, "", name), False),
+        "typeCheck": timed("typeCheck", lambda: types.type_check(repository, mode, "", name), {"verdict": "error", "reason": "検査できなかった"}),
+        "rangeCheck": timed("rangeCheck", lambda: value_range.range_check(repository, mode, "", name),
+                                   {"verdict": "error", "reason": "検査できなかった", "notChecked": []}),
+        "configurationCheck": timed("configurationCheck", lambda: configuration_record(configuration.configuration_check(repository, mode, "", name)),
+                                           {"missingFromCode": ["(検査できなかった)"], "outsideConfiguration": [], "forwardedToJudge": []}),
+        "behaviorCheck": timed("behaviorCheck", lambda: behavior_record(behavior.behavior_check(repository, mode, "", name)),
+                                      {"hiddenFailures": ["(検査できなかった)"], "undeclaredSideEffects": []}),
+        "judgement": timed("judgement", lambda: llm_judge.code_llm_judgement(repository, mode, "", name, connecting_path, judge_model),
+                                  {"verdict": "inconclusive", "reason": "判定が取れなかった"}),
+    }
+
+
+def interaction_checks(calls: list[dict], raw: list[dict]) -> list[dict]:
+    checks = []
+    for declared in declarations.declared_values("DeclaredInteraction",
+                                                 {"function": "function.name", "environment": "environmentArgument", "inputs": "inputsArgument"}):
         for call, original in zip(calls, raw):
+            if call["function"] != declared["function"]:
+                continue
             arguments = original.get("arguments") or {}
-            if not ({"template", "placeholder"} <= arguments.keys()):
+            environment = arguments.get(declared["environment"])
+            if environment is None or not _readable(environment):
+                raise ValueError(f"{declared['function']} の環境の値（引数 {declared['environment']}）が読めない")
+            checks.append({"function": declared["function"], "environment": observed_value(environment)["checksum"],
+                           "inputs": _numbers(arguments.get(declared["inputs"]))})
+    return checks
+
+
+def training_checks(calls: list[dict], raw: list[dict]) -> list[dict]:
+    checks = []
+    for declared in declarations.declared_values("DeclaredTraining", {"function": "function.name", "epoch": "epochFunction"}):
+        epochs: dict[int, list[list[str]]] = {}
+        for index, call in enumerate(calls):
+            if call["function"] != declared["epoch"]:
                 continue
-            template, placeholder = arguments["template"].get("value"), arguments["placeholder"].get("value")
-            check = checks.setdefault(call["function"], {"template": template, "placeholder": placeholder, "pairs": [], "mismatched": []})
-            texts = [text for key, value in arguments.items() if key not in ("template", "placeholder") for text in _text_values(value)]
-            for data, prompt in zip(call["arguments"], call["writes"]):
-                check["pairs"].append(([data], prompt))
-                written = self.file_text(prompt["location"])
-                if written is None or not any(written == template.replace(placeholder, text) for text in texts):
-                    check["mismatched"].append(([data], prompt))
-        return list(checks.values())
+            # 外側をたどり、いちばん近い学習の関数の呼び出しに付ける
+            outer = raw[index].get("parent")
+            while outer is not None and calls[outer]["function"] != declared["function"]:
+                outer = raw[outer].get("parent")
+            if outer is not None:
+                epochs.setdefault(outer, []).append([row for value in _arrays(raw[index].get("arguments") or {}) for row in value["rows"]])
+        checks += [{"function": declared["function"], "data": [value["sha256"] for value in _arrays(raw[index].get("arguments") or {})],
+                    "epochRows": epochs.get(index, [])}
+                   for index, call in enumerate(calls) if call["function"] == declared["function"]]
+    return checks
 
-    def extraction_checks(self, calls: list[dict], raw: list[dict]) -> list[dict]:
-        checks: dict[str, dict] = {}
-        for call, original in zip(calls, raw):
-            if not call["writes"]:
-                continue
-            check = checks.setdefault(call["function"], {"function": call["function"], "outputs": [], "fromInputs": []})
-            given = [text for value in (original.get("arguments") or {}).values() for text in _text_values(value)]
-            given += [text for value in call["reads"] if (text := self.file_text(value["location"])) is not None]
-            for output in call["writes"]:
-                check["outputs"].append(output)
-                text = self.file_text(output["location"])
-                if text and all(any(line.strip() in source for source in given) for line in text.splitlines() if line.strip()):
-                    check["fromInputs"].append(output)
-        return list(checks.values())
 
-    def run_value_checks(self, calls: list[dict], metrics: dict, experiment_runs: int) -> list[tuple[str, int]]:
-        """集計の関数ごとに、本番の run の評価指標の値が、そのまま渡された run の数。値の並びが、出力の、ある評価指標の並びと同じなら、その run を数える。"""
-        lists = [value for value in metrics.values() if isinstance(value, list) and value and not isinstance(value[0], bool)]
-        result = []
-        for call in calls:
-            numbers = [value["number"] for value in call["arguments"]]
-            if numbers and all(number is not None for number in numbers) and any(numbers == list(values) for values in lists):
-                result.append((call["function"], 1 if self.mode == "full" else 0))
-        return result
+def prompt_template_checks(builder: Builder, calls: list[dict], raw: list[dict]) -> list[dict]:
+    checks: dict[str, dict] = {}
+    for call, original in zip(calls, raw):
+        arguments = original.get("arguments") or {}
+        if not ({"template", "placeholder"} <= arguments.keys()):
+            continue
+        template, placeholder = arguments["template"].get("value"), arguments["placeholder"].get("value")
+        check = checks.setdefault(call["function"], {"template": template, "placeholder": placeholder, "pairs": [], "mismatched": []})
+        texts = [text for key, value in arguments.items() if key not in ("template", "placeholder") for text in _text_values(value)]
+        for data, prompt in zip(call["arguments"], call["writes"]):
+            check["pairs"].append(([data], prompt))
+            written = builder.file_text(prompt["location"])
+            if written is None or not any(written == template.replace(placeholder, text) for text in texts):
+                check["mismatched"].append(([data], prompt))
+    return list(checks.values())
 
-    def agent_log(self, prepared: list[dict]) -> dict:
-        locations = [entry["location"] for entry in prepared]
-        unavailable = {"toolCallCount": 0, "unanchoredToolCallCount": 1, "mismatchedAnchorCount": 0, "rewriteCount": 0, "pushCountAfterRunStart": 0,
-                       "checkedLocations": [], "checkedRowHashes": [], "locationHits": [], "contentHits": [], "searchResults": [],
-                       "retrievalsOutsideSearch": 0, "userUrls": []}
-        return self.attempt("agentLog", lambda: github.agent_log_record(self.repository, self.mode, locations, prepared), unavailable)
+
+def extraction_checks(builder: Builder, calls: list[dict], raw: list[dict]) -> list[dict]:
+    checks: dict[str, dict] = {}
+    for call, original in zip(calls, raw):
+        if not call["writes"]:
+            continue
+        check = checks.setdefault(call["function"], {"function": call["function"], "outputs": [], "fromInputs": []})
+        given = [text for value in (original.get("arguments") or {}).values() for text in _text_values(value)]
+        given += [text for value in call["reads"] if (text := builder.file_text(value["location"])) is not None]
+        for output in call["writes"]:
+            check["outputs"].append(output)
+            text = builder.file_text(output["location"])
+            if text and all(any(line.strip() in source for source in given) for line in text.splitlines() if line.strip()):
+                check["fromInputs"].append(output)
+    return list(checks.values())
+
+
+def run_value_checks(calls: list[dict], metrics: dict, mode: str) -> list[tuple[str, int]]:
+    """集計の関数ごとに、本番の run の評価指標の値が、そのまま渡された run の数。値の並びが、出力の、ある評価指標の並びと同じなら、その run を数える。"""
+    lists = [value for value in metrics.values() if isinstance(value, list) and value and not isinstance(value[0], bool)]
+    result = []
+    for call in calls:
+        numbers = [value["number"] for value in call["arguments"]]
+        if numbers and all(number is not None for number in numbers) and any(numbers == list(values) for values in lists):
+            result.append((call["function"], 1 if mode == "full" else 0))
+    return result
+
+
+def agent_log(builder: Builder) -> dict:
+    locations = [entry["location"] for entry in builder.prepared]
+    unavailable = {"toolCallCount": 0, "unanchoredToolCallCount": 1, "mismatchedAnchorCount": 0, "rewriteCount": 0, "pushCountAfterRunStart": 0,
+                   "checkedLocations": [], "checkedRowHashes": [], "locationHits": [], "contentHits": [], "searchResults": [],
+                   "retrievalsOutsideSearch": 0, "userUrls": []}
+    return builder.attempt("agentLog", lambda: github.agent_log_record(builder.repository, builder.mode, locations, builder.prepared), unavailable)
 
 
 MEMORY = "memory"
@@ -721,22 +784,68 @@ def _without_private(value):
     return value
 
 
-def values_lean(record: dict) -> str:
-    """Values.lean の中身。記録は、Values.record。長い並びの区切りは、その前に、別の定義（Values.part<番号>）として書く。"""
+def _lean_module(name: str, imports: list[str], definitions: list[str]) -> str:
+    return "\n".join([*(f"import {module}" for module in imports),
+                      "/-! 検証器から Lean に渡す記録。lean_first_verification verify が生成する。手で編集しない。 -/",
+                      "open MlReliabilityConditions", "set_option maxRecDepth 100000", "set_option maxHeartbeats 0", f"namespace {name}", "",
+                      *definitions, "", f"end {name}", ""])
+
+
+def _definitions(fields: list[tuple[str, str]], values: dict, shared: dict[str, str]) -> list[str]:
+    """欄ごとの定義（def <欄> : <型> := ...）。長い並びの区切りと、観測した値は、その前に、別の定義として書く。"""
     parts: list[str] = []
-    literal = lean_literal("Record", _without_private(record), parts, {})
-    return "\n".join(["import Declarations", "/-! 検証器から Lean に渡す記録。lean_first_verification verify が生成する。手で編集しない。 -/",
-                      "open MlReliabilityConditions", "set_option maxRecDepth 100000", "set_option maxHeartbeats 0", "namespace Values", "",
-                      *parts, "", f"def record : Record := {literal}", "", "end Values", ""])
+    definitions = [f"def {name} : {type_} := {lean_literal(type_, values[name], parts, shared)}" for name, type_ in fields]
+    return parts + definitions
 
 
-def write(record: dict, errors: dict[str, str]) -> None:
+def observations_lean(record: dict, shared: dict[str, str]) -> str:
+    """Observations.lean の中身。記録の組み立ての欄（CHECK_FIELDS の外）を、欄ごとに Observations.<欄> の定義にする。shared に、定義した観測した値を足す。"""
+    fields = [(name, type_) for name, type_ in STRUCTURES["Record"] if name not in CHECK_FIELDS]
+    return _lean_module("Observations", ["MlReliabilityConditions"], _definitions(fields, _without_private(record), shared))
+
+
+def checks_lean(record: dict, shared: dict[str, str]) -> str:
+    """Checks.lean の中身。検証器の結果の欄（CHECK_FIELDS と mismatchedPromptCount）を、欄ごとに Checks.<欄> の定義にする。
+    観測した値は、Observations.lean で定義したもの（shared）を、その名前で参照する。"""
+    fields = [(name, type_) for name, type_ in STRUCTURES["Record"] if name in CHECK_FIELDS] + [("mismatchedPromptCount", "ℕ")]
+    values = _without_private(record) | {"mismatchedPromptCount": record["server"]["chatTemplateCheck"]["mismatchedPromptCount"]}
+    return _lean_module("Checks", ["Observations"], _definitions(fields, values, shared))
+
+
+def values_lean() -> str:
+    """Values.lean の中身。Observations と Checks の欄から、記録（Values.record）を組むだけ。"""
+    fields = [f"{name} := {'Checks' if name in CHECK_FIELDS else 'Observations'}.{name}" for name, _ in STRUCTURES["Record"] if name != "server"]
+    fields.append("server := { Observations.server with chatTemplateCheck := "
+                  "{ Observations.server.chatTemplateCheck with mismatchedPromptCount := Checks.mismatchedPromptCount } }")
+    return _lean_module("Values", ["Observations", "Checks"], ["def record : Record := {", "  " + ",\n  ".join(fields), "}"])
+
+
+def write_observations(record: dict) -> dict[str, str]:
+    """Observations.lean を書き、そこで定義した観測した値（字面 → 名前）を返す。Checks.lean は、同じ値を、その名前で参照する。"""
     started = time.monotonic()
-    (declarations.LEAN / "Values.lean").write_text(values_lean(record), encoding="utf-8")
+    shared: dict[str, str] = {}
+    (declarations.LEAN / "Observations.lean").write_text(observations_lean(record, shared), encoding="utf-8")
+    report_time("Observations.lean の書き出し", started)
+    return {literal: f"Observations.{name}" for literal, name in shared.items()}
+
+
+def write_lean(record: dict, shared: dict[str, str]) -> None:
+    """Checks.lean と Values.lean を書く。record は記録の全体（merged の形）、shared は write_observations の返す値。"""
+    (declarations.LEAN / "Checks.lean").write_text(checks_lean(record, dict(shared)), encoding="utf-8")
+    (declarations.LEAN / "Values.lean").write_text(values_lean(), encoding="utf-8")
+
+
+def write(record: dict, errors: dict[str, str], shared: dict[str, str]) -> None:
+    write_lean(record, shared)
     (declarations.FORMAL / "values.json").write_text(json.dumps(_without_private(record), ensure_ascii=False, indent=1, default=str) + "\n",
                                                      encoding="utf-8")
     (declarations.FORMAL / "values_errors.json").write_text(json.dumps(errors, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    report_time("Values.lean の書き出し", started)
+
+
+def lake_build(*modules: str) -> None:
+    started = time.monotonic()
+    subprocess.run(["lake", "build", *modules], cwd=declarations.LEAN, check=True)
+    report_time(f"ビルド {' '.join(modules)}", started)
 
 
 def _lean_judge(lean: Path, path: Path, command: str, module: str) -> dict:
@@ -774,12 +883,10 @@ def declared() -> dict:
 
 
 def judge(root: str, module: str = "TargetClaims") -> dict:
-    """Values.lean を組み、根の T（モジュール module の定義）の木の判定を出す。
+    """Values.lean をビルドし、根の T（モジュール module の定義）の木の判定を出す。
     #judgeTree で木の形を出し、C ごとに #judge を別の Lean で同時に動かして、木にはめる。C には、判定にかかった秒数（seconds）を付ける。"""
     lean = declarations.LEAN
-    started = time.monotonic()
-    subprocess.run(["lake", "build", "Values", module, "Judge"], cwd=lean, check=True)
-    report_time("Values.lean のビルド", started)
+    lake_build("Values", module, "Judge")
     started = time.monotonic()
     with tempfile.TemporaryDirectory() as folder:
         tree = _lean_judge(lean, Path(folder) / "Tree.lean", f"#judgeTree {root} Values.record", module)
