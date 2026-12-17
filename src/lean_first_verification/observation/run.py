@@ -102,7 +102,7 @@ def _prepare_parquet(dataset: dict, mode: str) -> dict:
         given = {line.strip() for file in dataset["files"] if not file.get("test") for line in contents[file["name"]].splitlines()}
         test_lines |= {line.strip() for file in dataset["files"] if file.get("test") for line in contents[file["name"]].splitlines()
                        if len(line.strip()) >= MINIMUM_TEST_LINE_LENGTH and line.strip() not in given}
-    return {"name": dataset["name"], "location": location, "checksum": hashlib.sha256(path.read_bytes()).hexdigest(),
+    return {"name": dataset["name"], "location": location, "checksum": hashlib.sha256(path.read_bytes()).hexdigest(), "kind": "table",
             "fields": [{"name": field.name, "type": str(field.type), "count": table.num_rows, "shape": []} for field in table.schema],
             "path": str(path), "folder": str(path.parent), "rows": [row_sha256(list(row.values())) for row in table.to_pylist()],
             "testLineSha256s": sorted(hashlib.sha256(line.encode()).hexdigest() for line in test_lines)}
@@ -114,7 +114,9 @@ def row_sha256(values: list) -> str:
 
 
 def _prepare_npz(dataset: dict, mode: str) -> dict:
-    """データのファイル（npz）を、実験が読む場所に用意する。試運転では、乱数の配列を書く（本番のデータで先に実験しないため）。"""
+    """データのファイル（npz）を、実験が読む場所に用意する。試運転では、乱数の配列を書く（本番のデータで先に実験しないため）。
+
+    rows は、arrays に書いた順の、配列ごとの値のバイト列の SHA-256（実験コードが返す配列と、同じ取り方で比べる）。"""
     path = Path(dataset["path"])
     path.parent.mkdir(parents=True, exist_ok=True)
     if mode == "sanity":
@@ -134,9 +136,11 @@ def _prepare_npz(dataset: dict, mode: str) -> dict:
     # テストデータの、行ごとのハッシュ値。agent のログの照合に使う。1 件が 1 つの値だけの配列（ラベル）は、行として短すぎるので、取らない
     test_rows = sorted({row for key in dataset["test_arrays"] if len(arrays[key][0]) >= 2 for row in agent_log.row_sha256s(*arrays[key])})
     # 項目は、ファイルの中の配列。名前、型、件数（最初の次元）、1 件の形（残りの次元）
-    return {"name": dataset["name"], "location": location, "checksum": hashlib.sha256(path.read_bytes()).hexdigest(),
+    return {"name": dataset["name"], "location": location, "checksum": hashlib.sha256(path.read_bytes()).hexdigest(), "kind": "arrays",
             "fields": [{"name": key, "type": NUMPY_TYPE_NAMES.get(arrays[key][1], arrays[key][1]), "count": arrays[key][0][0],
-                        "shape": arrays[key][0][1:]} for key in sorted(arrays)], "testRowSha256s": test_rows}
+                        "shape": arrays[key][0][1:]} for key in sorted(arrays)],
+            "path": str(path), "folder": str(path.parent), "rows": [hashlib.sha256(arrays[key][2]).hexdigest() for key in dataset["arrays"]],
+            "testRowSha256s": test_rows}
 
 
 def _gpu_names() -> list[str]:

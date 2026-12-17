@@ -243,11 +243,11 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | （上限を宣言した場合）Lean に渡された読み込みの呼び出しの数は、宣言した上限以下である | Lean | A4 | `LoadsDataset.callCountWithinLimit` |
 | 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `LoadsDataset.functionMatches` |
 | 入力と出力の条件 | どの i でも、データセット Yᵢ は、ファイル Zᵢ を読んだ関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `LoadsDataset.callMaps` |
-| 〃 | どの i でも、データセット Yᵢ の件数は、ファイル Zᵢ のどの項目の件数とも一致する | Lean | 一致 | `LoadsDataset.rowCountMatches` |
-| 〃 | どの i でも、データセット Yᵢ のどの値でも、項目は、ファイル Zᵢ の項目と一致する | Lean | 一致 | `LoadsDataset.fieldNamesMatch` |
+| 〃 | （表のファイルの場合）どの i でも、データセット Yᵢ の件数は、ファイル Zᵢ のどの項目の件数とも一致する | Lean | 一致 | `LoadsDataset.rowCountMatches` |
+| 〃 | （表のファイルの場合）どの i でも、データセット Yᵢ のどの値でも、項目は、ファイル Zᵢ の項目と一致する | Lean | 一致 | `LoadsDataset.fieldNamesMatch` |
 | 〃 | どの i でも、データセット Yᵢ の値は、ファイル Zᵢ の値と一致する | Lean | 一致 | `LoadsDataset.valuesMatch` |
 | 〃 | どの i でも、Lean に渡された、ファイル Zᵢ のフォルダへの書き込みの集まりは、空の集まりと一致する | Lean | 一致 | `LoadsDataset.folderUnchanged` |
-| 宣言一致の条件 | どのデータセット Yᵢ のどの値でも、どの名前でも、項目のうちその名前と一致するものの数は、宣言した説明変数と目的変数の項目のうちその名前と一致するものの数と一致する | Lean | 一致 | `LoadsDataset.fieldsDeclared` |
+| 宣言一致の条件 | （表のファイルの場合）どのデータセット Yᵢ のどの値でも、どの名前でも、項目のうちその名前と一致するものの数は、宣言した説明変数と目的変数の項目のうちその名前と一致するものの数と一致する | Lean | 一致 | `LoadsDataset.fieldsDeclared` |
 | リーク防止の条件 | （正解が別のファイルの場合）Lean に渡された、正解のファイルを読んだ呼び出しの関数のどれも、宣言した評価指標の関数のどれかと一致する | Lean | 一致 | `LoadsDataset.answerReadOnlyByEvaluation` |
 | ログの改変の条件 | （分割の関数が無い場合）Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する | Agentのログを検証する（ログの改変の検知） | 一致 | `LoadsDataset.testLogIntact` |
 | リーク防止の条件 | （分割の関数が無い場合）Lean に渡された、実験の run の起動より後に hook が GitHub にログを足した回数は、1 以上である | Agentのログを検証する（ログの改変の検知） | A4 | `LoadsDataset.testLogContinues` |
@@ -517,7 +517,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 変数 | 役割 | Lean の型 | 中身 |
 |---|---|---|---|
 | M | 入力 | `List ObservedValue` | 学習の前のモデル |
-| D | 入力 | `List (List ObservedValue)` | 学習のデータ |
+| D | 入力 | `List (List ObservedValue)` | 学習のデータ（乱数生成器を渡す場合は、それも） |
 | F | 宣言 | `DeclaredTraining` | 学習の関数、仕様 S（最適化手法と損失関数は、その構成に書く）、1 エポックごとに呼ぶ関数、シードと乱数生成器の名前（乱数を使わなければ none） |
 | θ | 宣言 | `DeclaredTrainingSettings` | 引数（設定値）、エポック数、設定値をその場で生成する探索の範囲（探索でなければ none） |
 | M′ | 出力 | `List ObservedValue` | 学習の関数が返したモデル（Lean の名前は `M'`） |
@@ -546,7 +546,7 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つのモデル Mᵢ とデータ Dᵢ で、Lean に渡された、渡されたもののどれも、Mᵢ と Dᵢ を合わせたもののどれかと一致する | Lean | 一致 | `Trains.onlyInputData` |
 | チェリーピックの条件 | （数を宣言した場合）関数 F のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言したエポック数と一致する | Lean | 一致 | `Trains.epochCountMatches` |
 | 〃 | （上限を宣言した場合）関数 F のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言した上限以下である | Lean | A4 | `Trains.epochCountWithinLimit` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された学習のデータ（値の鍵の並び）は、データ D の鍵の並びのどれかと一致する | Lean | 一致 | `Trains.epochDataDeclared` |
+| 〃 | 関数 F のどの呼び出しでも、どれか 1 つのデータ Dᵢ で、Lean に渡された学習のデータ（値の鍵）のどれも、Dᵢ の鍵のどれかと一致する | Lean | 一致 | `Trains.epochDataDeclared` |
 | 〃 | どの呼び出しのどのエポックでも、どの行でも、Lean に渡された学習の入力の行のうちその行と一致するものの数は、その呼び出しのデータの行のうちその行と一致するものの数と一致する | Lean | 一致 | `Trains.epochRowsMatch` |
 | 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
 | 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |

@@ -33,11 +33,13 @@ structure DeclaredDataset where
   fields : List Field
   deriving DecidableEq, Inhabited
 
-/-- 実験の前にダウンロードしたデータセットのファイル。path は、手元のパス。folder は、それを置いたフォルダ。
-rows は、行ごとの、値を決まった形の JSON に直したものの SHA-256。 -/
+/-- 実験の前にダウンロードしたデータセットのファイル。kind は、表のファイル（"table"）か、配列のファイル（"arrays"）か。
+path は、手元のパス。folder は、それを置いたフォルダ。
+rows は、表のファイルでは、行ごとの、値を決まった形の JSON に直したものの SHA-256。配列のファイルでは、配列ごとの、値のバイト列の SHA-256（宣言した順）。 -/
 structure ObservedDatasetFile where
   location : String
   checksum : String
+  kind : String
   fields : List Field
   path : String
   folder : String
@@ -712,7 +714,7 @@ structure ObservedProcess where
 
 /-- 検証器から Lean に渡された値のすべて（Values.lean に書く）。declaredCommit だけは、宣言の値。
 runValueChecks は、関数ごとの、本番の run の評価指標の値が、失敗したものも含めて、そのまま渡された run の数（GitHub と、agent のログの照合）。
-rows は、値の鍵（ObservedValue.key）ごとの、行の SHA-256（行に分けられる値だけ）。modelStructures は、モデルの場所ごとの構造。
+rows は、値の鍵（ObservedValue.key）ごとの、行の SHA-256（行に分けられる値だけ）。modelStructures は、モデルの鍵（重みの SHA-256）ごとの構造。
 trialScores は、試行の場所ごとの、選択の基準の指標の値。saveEpochs は、保存の関数の呼び出しごとの、その時点のエポック数。
 remoteRun は、別の計算機で動かした実行の値（動かしていなければ none）。processes は、実験のプロセスと、その子孫のプロセス。 -/
 structure Record where
@@ -840,7 +842,7 @@ abbrev ObservedFileMatches (x y : ObservedFile) : Prop := Matches x.location y.l
 
 /-- データセットのファイル x と y は、場所、チェックサム、項目、パス、フォルダ、行が、どれも一致する。 -/
 abbrev ObservedDatasetFileMatches (x y : ObservedDatasetFile) : Prop :=
-  Matches x.location y.location ∧ Matches x.checksum y.checksum ∧ List.Forall₂ FieldMatches x.fields y.fields
+  Matches x.location y.location ∧ Matches x.checksum y.checksum ∧ Matches x.kind y.kind ∧ List.Forall₂ FieldMatches x.fields y.fields
     ∧ Matches x.path y.path ∧ Matches x.folder y.folder ∧ Matches x.rows y.rows
 
 /-- 呼び出し x と y は、関数、引数（設定値、数の設定値、渡された値）、戻り値、例外、読んだもの、書いたもの、乱数、プロセス、順番、引数が読めたかどうかが、どれも一致する。 -/
@@ -1308,20 +1310,20 @@ abbrev functionMatches (record : Record) (F : DeclaredLoad) : Prop := SettingsMa
 abbrev callMaps (record : Record) (Z : List ObservedDatasetFile) (F : DeclaredLoad) (Y : List (List ObservedValue)) : Prop :=
   ForEachIndex Z Y fun z y => ∃ r ∈
     (record.callsWhere F.function.name fun c => ∃ d ∈ c.reads, OptionMatches d.checksum (some z.checksum)).map (·.returned), List.Forall₂ ObservedValueMatches y r
-/-- 入力と出力の条件（Lean、一致）：どの i でも、データセット Yᵢ の件数は、ファイル Zᵢ のどの項目の件数とも一致する。 -/
+/-- 入力と出力の条件（Lean、一致）：（表のファイルの場合）どの i でも、データセット Yᵢ の件数は、ファイル Zᵢ のどの項目の件数とも一致する。 -/
 abbrev rowCountMatches (Z : List ObservedDatasetFile) (Y : List (List ObservedValue)) : Prop :=
-  ForEachIndex Z Y fun z y => ∀ field ∈ z.fields, Matches field.count y.length
-/-- 入力と出力の条件（Lean、一致）：どの i でも、データセット Yᵢ のどの値でも、項目は、ファイル Zᵢ の項目と一致する。 -/
+  ForEachIndex Z Y fun z y => Matches z.kind "table" → ∀ field ∈ z.fields, Matches field.count y.length
+/-- 入力と出力の条件（Lean、一致）：（表のファイルの場合）どの i でも、データセット Yᵢ のどの値でも、項目は、ファイル Zᵢ の項目と一致する。 -/
 abbrev fieldNamesMatch (Z : List ObservedDatasetFile) (Y : List (List ObservedValue)) : Prop :=
-  ForEachIndex Z Y fun z y => ∀ v ∈ y, Matches v.fields (z.fields.map (·.name))
+  ForEachIndex Z Y fun z y => Matches z.kind "table" → ∀ v ∈ y, Matches v.fields (z.fields.map (·.name))
 /-- 入力と出力の条件（Lean、一致）：どの i でも、データセット Yᵢ の値は、ファイル Zᵢ の値と一致する。 -/
 abbrev valuesMatch (Z : List ObservedDatasetFile) (Y : List (List ObservedValue)) : Prop :=
   ForEachIndex Z Y fun z y => List.Forall₂ (fun v r => OptionMatches v.checksum (some r)) y z.rows
 /-- 入力と出力の条件（Lean、一致）：どの i でも、Lean に渡された、ファイル Zᵢ のフォルダへの書き込みの集まりは、空の集まりと一致する。 -/
 abbrev folderUnchanged (record : Record) (Z : List ObservedDatasetFile) : Prop := ∀ z ∈ Z, Matches (record.operationsOn "write" z.folder).length 0
-/-- 宣言一致の条件（Lean、一致）：どのデータセット Yᵢ のどの値でも、どの名前でも、項目のうちその名前と一致するものの数は、宣言した説明変数と目的変数の項目のうちその名前と一致するものの数と一致する。 -/
-abbrev fieldsDeclared (F : DeclaredLoad) (Y : List (List ObservedValue)) : Prop :=
-  ∀ ys ∈ Y, ∀ y ∈ ys, ∀ u ∈ y.fields ++ (F.features ++ F.targets),
+/-- 宣言一致の条件（Lean、一致）：（表のファイルの場合）どのデータセット Yᵢ のどの値でも、どの名前でも、項目のうちその名前と一致するものの数は、宣言した説明変数と目的変数の項目のうちその名前と一致するものの数と一致する。 -/
+abbrev fieldsDeclared (Z : List ObservedDatasetFile) (F : DeclaredLoad) (Y : List (List ObservedValue)) : Prop :=
+  ForEachIndex Z Y fun z ys => Matches z.kind "table" → ∀ y ∈ ys, ∀ u ∈ y.fields ++ (F.features ++ F.targets),
       Matches ((y.fields).countP fun v => decide (Matches u v)) ((F.features ++ F.targets).countP fun v => decide (Matches u v))
 /-- リーク防止の条件（Lean、一致）：（正解が別のファイルの場合）Lean に渡された、正解のファイルを読んだ呼び出しの関数のどれも、宣言した評価指標の関数のどれかと一致する。 -/
 abbrev answerReadOnlyByEvaluation (record : Record) (F : DeclaredLoad) : Prop :=
@@ -1349,7 +1351,7 @@ abbrev LoadsDataset (record : Record) (Z : List ObservedDatasetFile) (F : Declar
   ∧ Specification.judgedPass record F.function.specification
   ∧ LoadsDataset.callCountMatches record F ∧ LoadsDataset.callCountWithinLimit record F ∧ LoadsDataset.functionMatches record F
   ∧ LoadsDataset.callMaps record Z F Y ∧ LoadsDataset.rowCountMatches Z Y ∧ LoadsDataset.fieldNamesMatch Z Y ∧ LoadsDataset.valuesMatch Z Y
-  ∧ LoadsDataset.folderUnchanged record Z ∧ LoadsDataset.fieldsDeclared F Y
+  ∧ LoadsDataset.folderUnchanged record Z ∧ LoadsDataset.fieldsDeclared Z F Y
   ∧ LoadsDataset.answerReadOnlyByEvaluation record F
   ∧ LoadsDataset.testLogIntact record F ∧ LoadsDataset.testLogContinues record F
   ∧ LoadsDataset.testBlacklistChecked record F ∧ LoadsDataset.testDataNotViewed record F
@@ -1655,7 +1657,7 @@ abbrev callMaps (record : Record) (F : DeclaredInitialize) (Z : List (Option Obs
     (record.callsWhere F.function.name fun c => ∀ w ∈ z.toList, ∃ d ∈ c.reads, OptionMatches d.checksum (some w.checksum)).flatMap (·.returned), ObservedValueMatches m r
 /-- 宣言一致の条件（Lean、一致）：どのモデル Mᵢ でも、Lean に渡されたモデルの構造（層の種類と大きさ）は、宣言した構造と一致する。 -/
 abbrev layersMatch (record : Record) (F : DeclaredInitialize) (M : List ObservedValue) : Prop :=
-  ∀ m ∈ M, List.Forall₂ (List.Forall₂ LayerMatches) (valuesAt record.modelStructures m.location) [F.layers]
+  ∀ m ∈ M, List.Forall₂ (List.Forall₂ LayerMatches) (valuesAt record.modelStructures m.key) [F.layers]
 end InitializesModel
 
 /-! ### 定義 -/
@@ -1703,9 +1705,9 @@ abbrev epochCountMatches (record : Record) (F : DeclaredTraining) (θ : Declared
 /-- チェリーピックの条件（Lean、A4）：（上限を宣言した場合）関数 F のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言した上限以下である。 -/
 abbrev epochCountWithinLimit (record : Record) (F : DeclaredTraining) (θ : DeclaredTrainingSettings) : Prop :=
   ∀ k ∈ record.trainingChecks, Matches k.function F.function.name → ∀ n ∈ θ.epochs.atMost?.toList, AtMost k.epochRows.length n
-/-- チェリーピックの条件（Lean、一致）：関数 F のどの呼び出しでも、Lean に渡された学習のデータ（値の鍵の並び）は、データ D の鍵の並びのどれかと一致する。 -/
+/-- チェリーピックの条件（Lean、一致）：関数 F のどの呼び出しでも、どれか 1 つのデータ Dᵢ で、Lean に渡された学習のデータ（値の鍵）のどれも、Dᵢ の鍵のどれかと一致する。 -/
 abbrev epochDataDeclared (record : Record) (D : List (List ObservedValue)) (F : DeclaredTraining) : Prop :=
-  ∀ k ∈ record.trainingChecks, Matches k.function F.function.name → ∃ r ∈ (D.map fun ds => ds.map (·.key)), Matches k.data r
+  ∀ k ∈ record.trainingChecks, Matches k.function F.function.name → ∃ ds ∈ D, ∀ u ∈ k.data, ∃ v ∈ ds, Matches u v.key
 /-- チェリーピックの条件（Lean、一致）：どの呼び出しのどのエポックでも、どの行でも、Lean に渡された学習の入力の行のうちその行と一致するものの数は、その呼び出しのデータの行のうちその行と一致するものの数と一致する。 -/
 abbrev epochRowsMatch (record : Record) (F : DeclaredTraining) : Prop :=
   ∀ k ∈ record.trainingChecks, Matches k.function F.function.name → ∀ e ∈ k.epochRows, 
