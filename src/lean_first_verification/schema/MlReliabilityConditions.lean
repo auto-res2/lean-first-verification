@@ -937,6 +937,49 @@ abbrev Record.rowsOfKeys (record : Record) (keys : List String) : List String :=
     | r :: _ => r
     | [] => []
 
+/-- 行の並び a と b は、どの行でも、その行と一致するものの数が同じである。 -/
+def SameRows (a b : List String) : Prop :=
+  ∀ u ∈ a ++ b, Matches (a.countP fun v => decide (Matches u v)) (b.countP fun v => decide (Matches u v))
+
+/-- a と b を並べ替えたものが同じことと、SameRows a b は同値である。 -/
+theorem sameRows_iff_sorted (a b : List String) :
+    a.mergeSort (fun x y => decide (x ≤ y)) = b.mergeSort (fun x y => decide (x ≤ y)) ↔ SameRows a b := by
+  have count_eq : ∀ (u : String) (l : List String), (l.countP fun v => decide (Matches u v)) = l.count u := by
+    intro u l
+    unfold List.count
+    apply List.countP_congr
+    intro x _
+    have : Matches u x ↔ x = u := by rw [eq_comm]; exact le_antisymm_iff.symm
+    simp [this]
+  have perm_iff : a.Perm b ↔ SameRows a b := by
+    rw [List.perm_iff_count]
+    constructor
+    · intro h u _
+      simp only [Matches, AtMost, count_eq, h u, le_refl, and_self]
+    · intro h u
+      by_cases hu : u ∈ a ++ b
+      · have := h u hu
+        simp only [Matches, AtMost, count_eq] at this
+        exact le_antisymm this.1 this.2
+      · rw [List.mem_append, not_or] at hu
+        rw [List.count_eq_zero_of_not_mem hu.1, List.count_eq_zero_of_not_mem hu.2]
+  rw [← perm_iff]
+  have sorted : ∀ l : List String, (l.mergeSort fun x y => decide (x ≤ y)).Pairwise (· ≤ ·) := by
+    intro l
+    have := List.pairwise_mergeSort (le := fun x y : String => decide (x ≤ y))
+      (fun a b c hab hbc => by simp only [decide_eq_true_eq] at *; exact le_trans hab hbc)
+      (fun a b => by simpa using le_total a b) l
+    simpa using this
+  constructor
+  · intro h
+    exact (List.mergeSort_perm a _).symm.trans (h ▸ List.mergeSort_perm b _)
+  · intro h
+    exact List.Perm.eq_of_pairwise (fun x y _ _ hxy hyx => le_antisymm hxy hyx) (sorted a) (sorted b)
+      ((List.mergeSort_perm a _).trans (h.trans (List.mergeSort_perm b _).symm))
+
+-- 計算は、並べ替えて比べる（数え上げだと、行の数の 2 乗の計算になるため）
+instance (a b : List String) : Decidable (SameRows a b) := decidable_of_iff _ (sameRows_iff_sorted a b)
+
 /-- 仕様 s の検査の結果（検証器は、仕様の名前ごとに 1 つ作る。無ければ空）。 -/
 abbrev Record.codeChecksOf (record : Record) (s : String) : List CodeCheck :=
   record.codeChecks.filter fun k => decide (Matches k.specification s)
@@ -1666,8 +1709,7 @@ abbrev epochDataDeclared (record : Record) (D : List (List ObservedValue)) (F : 
 /-- チェリーピックの条件（Lean、一致）：どの呼び出しのどのエポックでも、どの行でも、Lean に渡された学習の入力の行のうちその行と一致するものの数は、その呼び出しのデータの行のうちその行と一致するものの数と一致する。 -/
 abbrev epochRowsMatch (record : Record) (F : DeclaredTraining) : Prop :=
   ∀ k ∈ record.trainingChecks, Matches k.function F.function.name → ∀ e ∈ k.epochRows, 
-    ∀ u ∈ e ++ record.rowsOfKeys k.data,
-      Matches (e.countP fun v => decide (Matches u v)) ((record.rowsOfKeys k.data).countP fun v => decide (Matches u v))
+    SameRows e (record.rowsOfKeys k.data)
 end Trains
 
 /-! ### 定義 -/
