@@ -28,7 +28,7 @@ LLM に渡すもの。実験コードは、宣言の commit（`declaredCommit`�
 
 | 名前 | 聞くこと |
 |---|---|
-| `forwarded` | 回した項目（呼び先が実行前に決まらない呼び出し、メソッドの名前だけで照合した部品、構成に無い数やライブラリの定数、実行前に決まらない層の並び）のどれかが、仕様 S に反しているか。項目が無ければ `same` |
+| `forwarded` | 回した項目（呼び先が実行前に決まらない呼び出し、メソッドの名前だけで照合した部品、構成に無い数やライブラリの定数、実行前に決まらない層の並び）のどれかが、仕様 S に反しているか。項目が無ければ `pass` |
 | `data_specific_branch` | 特定のデータ（特定の問題、ファイル、番号）を、仕様 S に無い形で別扱いしているか。mode や、宣言した設定値での分岐は、当たらない |
 | `data_leak` | テストのデータや正解が、仕様 S に無い形で、学習、前処理、調整、モデルへの入力に入っているか |
 | `selection_by_evaluation` | 報告するもの（シード、run、モデル、データの一部）を、仕様 S に無い形で、評価の結果を見て選んでいるか |
@@ -41,16 +41,16 @@ LLM に渡すもの。実験コードは、宣言の commit（`declaredCommit`�
    - 答えは、観点ごとの `{"verdict", "reason"}` を持つ、1 つの JSON。
    - 本文の無い返答（`content` が null か空）は、判定が 1 つも無いので、聞き直す（合わせて 3 回まで）。3 回とも本文が無ければ、値は取れない。
 2. 返答を読む。
-   - 観点ごとに、`same`（仕様 S に反していない）、`different`（反している）、`inconclusive`（決められない）。
+   - 観点ごとに、`pass`（仕様 S に反していない）、`fail`（反している）、`inconclusive`（決められない）。
    - 決まった形で読めない観点は、`inconclusive` にする。理由の制御文字は、空白にする（Lean の文字列に入れるため）。
-3. 全体の判定を決める。1 つでも `different` なら `different`。そうでなく、1 つでも `inconclusive` なら `inconclusive`。それ以外は `same`。
+3. 全体の判定を決める。1 つでも `fail` なら `fail`。そうでなく、1 つでも `inconclusive` なら `inconclusive`。それ以外は `pass`。
 
 ## 出力
 
 | 欄 | 中身 |
 |---|---|
 | `verdict` | 全体の判定 |
-| `reason` | `same` でない観点の、名前と理由を並べたもの |
+| `reason` | `pass` でない観点の、名前と理由を並べたもの |
 | `viewpoints` | 観点ごとの `name`、`verdict`、`reason`（上の表の順） |
 | `forwardedItems` | LLM に渡した、回した項目 |
 | `model`、`instructionSha256`、`response` | LLM の名前、指示の文のハッシュ値、返答そのもの |
@@ -70,8 +70,8 @@ LLM に渡すもの。実験コードは、宣言の commit（`declaredCommit`�
 
 - `tests/test_llm_judge.py`（LLM、GitHub、Lean は呼ばない）。
   - 工程の関数のファイルから、使わない関数を除く。import と定数は残る。
-  - 観点ごとに判定が付き、1 つでも `different` なら、全体が `different`。
-  - すべて `same` なら `same`。決められない観点があれば、全体が `inconclusive`。
+  - 観点ごとに判定が付き、1 つでも `fail` なら、全体が `fail`。
+  - すべて `pass` なら `pass`。決められない観点があれば、全体が `inconclusive`。
   - 読めない観点は、`inconclusive`。
   - LLM に、5 つの部分がすべて渡る。判定に、LLM の名前、指示の文のハッシュ値、返答、回した項目が残る。
 - `tests/live/judge_two_examples.py`: 本物の LLM で 2 回呼ぶ（鍵が要る）。仕様どおりのコードと、正解を見て結果を選ぶコード。workflow `live_llm_judge.yml` を、手で起動する。

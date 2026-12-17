@@ -46,7 +46,7 @@ The values embedded in a sentence come from the record the claims were judged on
 definitions in Declarations.lean); each sentence lists them with their keys.
 Decide for each sentence whether it says what its node says (with the values embedded), and nothing that the node does not say.
 Answer with one JSON object and nothing else, with one entry per sentence number: {"1": {"verdict": "...", "reason": "..."}, ...}.
-Each verdict is "same", "different", or "inconclusive". Leave the reason empty for same."""
+Each verdict is "pass", "fail", or "inconclusive". Leave the reason empty for pass."""
 
 
 def lean_without_comments(text: str) -> str:

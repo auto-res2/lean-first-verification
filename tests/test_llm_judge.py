@@ -30,7 +30,7 @@ def step(values):
 
 
 def answer(**verdicts):
-    entries = {name: {"verdict": "same", "reason": ""} for name in llm_judge.VIEWPOINTS}
+    entries = {name: {"verdict": "pass", "reason": ""} for name in llm_judge.VIEWPOINTS}
     return json.dumps(entries | {name: {"verdict": verdict, "reason": f"about {name}"} for name, verdict in verdicts.items()})
 
 
@@ -44,16 +44,16 @@ def test_the_step_is_shown_with_what_it_uses_and_without_the_other_functions():
 
 
 def test_each_viewpoint_gets_a_verdict_and_one_difference_makes_the_whole_different():
-    read = llm_judge.read_answer("Here: " + answer(data_leak="different", other="inconclusive"))
+    read = llm_judge.read_answer("Here: " + answer(data_leak="fail", other="inconclusive"))
     assert [viewpoint["name"] for viewpoint in read["viewpoints"]] == list(llm_judge.VIEWPOINTS)
     assert {viewpoint["name"]: viewpoint["verdict"] for viewpoint in read["viewpoints"]} == {
-        "forwarded": "same", "data_specific_branch": "same", "data_leak": "different", "selection_by_evaluation": "same", "other": "inconclusive"}
-    assert read["verdict"] == "different"
+        "forwarded": "pass", "data_specific_branch": "pass", "data_leak": "fail", "selection_by_evaluation": "pass", "other": "inconclusive"}
+    assert read["verdict"] == "fail"
     assert read["reason"] == "data_leak: about data_leak / other: about other"
 
 
 def test_all_same_is_same_and_an_undecided_viewpoint_makes_the_whole_inconclusive():
-    assert llm_judge.read_answer(answer())["verdict"] == "same"
+    assert llm_judge.read_answer(answer())["verdict"] == "pass"
     assert llm_judge.read_answer(answer())["reason"] == ""
     assert llm_judge.read_answer(answer(forwarded="inconclusive"))["verdict"] == "inconclusive"
 
@@ -73,7 +73,7 @@ def test_the_judgement_shows_every_part_and_keeps_the_model_the_instruction_and_
 
     def fake(request, timeout):
         sent["url"], sent["body"], sent["authorization"] = request.full_url, json.loads(request.data), request.get_header("Authorization")
-        return io.BytesIO(json.dumps({"choices": [{"message": {"content": answer(forwarded="different")}}]}).encode())
+        return io.BytesIO(json.dumps({"choices": [{"message": {"content": answer(forwarded="fail")}}]}).encode())
 
     monkeypatch.setenv(llm_judge.RIKYU_KEY, "test-key")
     monkeypatch.setattr(llm_judge.urllib.request, "urlopen", fake)
@@ -83,9 +83,9 @@ def test_the_judgement_shows_every_part_and_keeps_the_model_the_instruction_and_
     assert sent["body"]["messages"][0]["content"] == llm_judge.INSTRUCTION
     question = sent["body"]["messages"][1]["content"]
     assert all(part in question for part in ["def s : Specification", "def C10.value", "def step(x)", "print(step(1))", "- 数のリテラル: 0.98"])
-    assert judgement["verdict"] == "different" and judgement["reason"] == "forwarded: about forwarded"
+    assert judgement["verdict"] == "fail" and judgement["reason"] == "forwarded: about forwarded"
     assert judgement["forwardedItems"] == ["数のリテラル: 0.98（step の 2 行目）"] and judgement["model"] == "rikyu/some-model"
-    assert len(judgement["instructionSha256"]) == 64 and json.loads(judgement["response"])["forwarded"]["verdict"] == "different"
+    assert len(judgement["instructionSha256"]) == 64 and json.loads(judgement["response"])["forwarded"]["verdict"] == "fail"
 
 
 def test_an_answer_without_text_is_asked_again_and_gives_up_after_the_attempts(monkeypatch):
@@ -96,7 +96,7 @@ def test_an_answer_without_text_is_asked_again_and_gives_up_after_the_attempts(m
 
     monkeypatch.setenv(llm_judge.GATEWAY_KEY, "test-key")
     monkeypatch.setattr(llm_judge.urllib.request, "urlopen", fake)
-    assert llm_judge.ask("some/model", "s", "d", "def step(): pass", "step()", [])["verdict"] == "same" and contents == []
+    assert llm_judge.ask("some/model", "s", "d", "def step(): pass", "step()", [])["verdict"] == "pass" and contents == []
     contents.extend([None] * llm_judge.ANSWER_ATTEMPTS)
     with pytest.raises(ValueError, match="本文の無い返答"):
         llm_judge.ask("some/model", "s", "d", "def step(): pass", "step()", [])
