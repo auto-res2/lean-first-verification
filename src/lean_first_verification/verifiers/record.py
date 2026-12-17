@@ -17,6 +17,9 @@
   入力は、inputsArgument の引数の値（行、または行の並び）の、（項目の名前、数）。
 - 学習の照合（trainingChecks）は、Declarations.lean の DeclaredTraining の関数の呼び出しごと。データは、配列の引数の SHA-256。
   エポックごとの行は、その呼び出しの中の epochFunction の呼び出しごとの、配列の引数の行の SHA-256。
+- モデルの構造（modelStructures）は、呼び出しの引数と戻り値の torch のモデルの、重みの SHA-256 ごとの層（型の名前と、整数の属性の値）。
+- 推論の前後のモデル（modelStates）は、Declarations.lean の DeclaredInference の関数の呼び出しごとの、引数のモデルの、
+  入口と戻る時点の重みの SHA-256 と、戻る時点のモード（train か eval。読めなければ空）。引数にモデルが無い呼び出しは、数えない。
   ファイルの値の場所は、リポジトリの一番上からのパス。中身の SHA-256 は、artifact の実験の出力（outputs/）か、データの用意の記録から取る。
 - やりとり（exchanges）は、中継の記録。送った関数は、リクエストのプロンプトと同じ中身のファイルを読んだ呼び出しの関数。
   推論サーバーの kind が vllm なら、サンプリングの設定値、シード、テンプレートを当てた後のプロンプトは、サーバーのログの、応答と同じ id の行から取る。
@@ -335,7 +338,7 @@ class Builder:
             "experimentRunCount": self.attempt("experimentRunCount", lambda: github.experiment_run_count(repository, mode, ""), 0),
             "rows": sorted({value["sha256"]: value["rows"] for original in trace["calls"] or []
                             for value in _arrays((original.get("arguments") or {}) | {"": original.get("returned")})}.items()),
-            "modelStructures": [], "trialScores": [], "saveEpochs": [], "modelStates": [],
+            "modelStructures": model_structures(trace["calls"] or []), "trialScores": [], "saveEpochs": [],
             "literatureDownloads": [{"source": entry["source"], "checksum": entry["checksum"]} for entry in self.json("literature.json")]
             if "literature.json" in self.names else [],
             "literatureEntries": self.attempt("literatureEntries", self.literature_entries, []),
@@ -515,7 +518,7 @@ class Builder:
 
 # Lean 以外の検証器の結果の欄。記録の組み立て（Builder.build）には入れず、check が、その後に、ビルドと同時に作る
 CHECK_FIELDS = ("codeChecks", "promptTemplateChecks", "extractionChecks", "runValueChecks", "agentLog", "trainingChecks", "interactionChecks",
-                "selectiveChecks", "paperCheck", "paperJudgements", "literatureJudgements", "literatureComparisons")
+                "modelStates", "selectiveChecks", "paperCheck", "paperJudgements", "literatureJudgements", "literatureComparisons")
 
 
 def check(builder: Builder, record: dict, judge_model: str, connecting_path: str) -> dict:
@@ -529,8 +532,8 @@ def check(builder: Builder, record: dict, judge_model: str, connecting_path: str
         "promptTemplateChecks": lambda: prompt_template_checks(builder, calls, raw),
         "extractionChecks": lambda: extraction_checks(builder, calls, raw),
         "runValueChecks": lambda: run_value_checks(calls, builder.metrics, builder.mode),
-        # 学習とやり取りは、どちらも宣言を同じファイル（DeclaredValues.lean）で問い合わせるので、続けて回す
-        "trainingAndInteractionChecks": lambda: (training_checks(calls, raw), interaction_checks(calls, raw)),
+        # 学習とやり取りと推論は、どれも宣言を同じファイル（DeclaredValues.lean）で問い合わせるので、続けて回す
+        "trainingAndInteractionChecks": lambda: (training_checks(calls, raw), interaction_checks(calls, raw), model_states(calls, raw)),
         "agentLog": lambda: agent_log(builder),
         "literatureJudgements": lambda: builder.attempt(
             "literatureJudgements", lambda: literature_judgements(record["literatureEntries"], builder.literature_meanings, judge_model), []),
@@ -546,9 +549,9 @@ def check(builder: Builder, record: dict, judge_model: str, connecting_path: str
     with ThreadPoolExecutor(max_workers=CODE_CHECK_WORKERS) as pool:
         results = dict(zip(tasks, pool.map(run, tasks)))
     report_time("Lean 以外の検証", started)
-    training, interaction = results.pop("trainingAndInteractionChecks")
+    training, interaction, states = results.pop("trainingAndInteractionChecks")
     return {key: value for key, value in results.items() if not key.startswith("codeChecks.")} | {
-        "codeChecks": [results[f"codeChecks.{name}"] for name in names], "trainingChecks": training, "interactionChecks": interaction,
+        "codeChecks": [results[f"codeChecks.{name}"] for name in names], "trainingChecks": training, "interactionChecks": interaction, "modelStates": states,
         "selectiveChecks": [], "paperCheck": EMPTY_PAPER_CHECK, "paperJudgements": [], "literatureComparisons": []}
 
 
@@ -625,6 +628,27 @@ def interaction_checks(calls: list[dict], raw: list[dict]) -> list[dict]:
             checks.append({"function": declared["function"], "environment": observed_value(environment)["checksum"],
                            "inputs": _numbers(arguments.get(declared["inputs"]))})
     return checks
+
+
+def model_structures(raw: list[dict]) -> list[tuple[str, list[dict]]]:
+    """呼び出しの引数と戻り値（戻る時点の引数も）の torch のモデルの、重みの SHA-256 → 層。"""
+    found = {item["sha256"]: [{"kind": layer["kind"], "size": layer["size"]} for layer in item["layers"]]
+             for original in raw for group in (original.get("arguments") or {}, original.get("argumentsAfter") or {}, {"": original.get("returned")})
+             for value in group.values() for item in _elements(value) if item and "layers" in item and "sha256" in item}
+    return sorted(found.items())
+
+
+def model_states(calls: list[dict], raw: list[dict]) -> list[dict]:
+    states = []
+    for declared in declarations.declared_values("DeclaredInference", {"function": "function.name"}):
+        for call, original in zip(calls, raw):
+            if call["function"] != declared["function"]:
+                continue
+            after = original.get("argumentsAfter") or {}
+            states += [{"function": declared["function"], "before": value.get("sha256", ""), "after": after.get(name, {}).get("sha256", ""),
+                        "mode": {True: "train", False: "eval"}.get(after.get(name, {}).get("training"), "")}
+                       for name, value in (original.get("arguments") or {}).items() if value and "layers" in value]
+    return states
 
 
 def training_checks(calls: list[dict], raw: list[dict]) -> list[dict]:

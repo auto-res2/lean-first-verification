@@ -19,4 +19,12 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       # OS の観測は、ptrace と、相手のメモリを読む道具（py-spy）を使う。runner の設定を、記録に残す
       - run: echo "ptrace_scope=$(cat /proc/sys/kernel/yama/ptrace_scope) machine=$(uname -m)"
+
+      # torch のテンソルとモデルの観測は、torch（CPU 版）の入った Python で確かめる
+      - run: |
+          uv venv /tmp/torch --python 3.13
+          uv pip install --python /tmp/torch/bin/python torch numpy --index-url https://download.pytorch.org/whl/cpu
+
       - run: uv run --python 3.13 --with pytest pytest -q tests
+        env:
+          TORCH_PYTHON: /tmp/torch/bin/python

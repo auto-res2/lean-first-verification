@@ -280,3 +280,22 @@ def test_a_node_with_an_undetermined_child_and_no_false_child_is_undetermined():
     tree = judged_node("T0", "T", "true", [judged_node("C1", "C", "pending"), judged_node("C2", "C", "pending")])
     claims = {"C1": judged_node("C1", "C", "true"), "C2": judged_node("C2", "C", "undetermined")}
     assert record._filled(tree, claims)["verdict"] == "undetermined"
+
+
+def _model(address, sha256, training):
+    return {"type": "Sequential", "address": address, "sha256": sha256, "training": training,
+            "layers": [{"kind": "Linear", "size": [4, 3]}, {"kind": "ReLU", "size": []}]}
+
+
+def test_models_give_their_structures_and_the_states_around_inference(monkeypatch):
+    monkeypatch.setattr(record.declarations, "declared_values", lambda *_: [{"function": "steps.predict"}])
+    inputs = _array("x", ["x1"])
+    raw = [{"arguments": {"seed": {"type": "int", "value": 0}}, "returned": _model(1, "m0", True)},
+           {"arguments": {"model": _model(1, "m0", True), "inputs": inputs}, "argumentsAfter": {"model": _model(1, "m1", True)},
+            "returned": _model(1, "m1", True)},
+           {"arguments": {"model": _model(1, "m1", True), "inputs": inputs}, "argumentsAfter": {"model": _model(1, "m1", False)}},
+           {"arguments": {"inputs": inputs}}]
+    calls = [{"function": name} for name in ("steps.initialize", "steps.train", "steps.predict", "steps.predict")]
+    layers = [{"kind": "Linear", "size": [4, 3]}, {"kind": "ReLU", "size": []}]
+    assert record.model_structures(raw) == [("m0", layers), ("m1", layers)]
+    assert record.model_states(calls, raw) == [{"function": "steps.predict", "before": "m1", "after": "m1", "mode": "eval"}]
