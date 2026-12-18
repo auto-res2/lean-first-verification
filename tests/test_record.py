@@ -299,3 +299,11 @@ def test_models_give_their_structures_and_the_states_around_inference(monkeypatc
     layers = [{"kind": "Linear", "size": [4, 3]}, {"kind": "ReLU", "size": []}]
     assert record.model_structures(raw) == [("m0", layers), ("m1", layers)]
     assert record.model_states(calls, raw) == [{"function": "steps.predict", "before": "m1", "after": "m1", "mode": "eval"}]
+
+
+def test_judge_workers_fits_memory():
+    # 本番の MNIST の記録: 1 本 18 GiB、120 GiB で 30 コア → 5 本。32 GiB なら 1 本。小さい記録はコアの数まで
+    gib = 1 << 30
+    assert record.judge_workers(18 * gib, 118 * gib, 30) == 5
+    assert record.judge_workers(18 * gib, 30 * gib, 8) == 1
+    assert record.judge_workers(gib // 2, 30 * gib, 8) == 8
