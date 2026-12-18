@@ -39,9 +39,9 @@ R の中の比べる所は、どれもここの A に引数を渡す形で書く
 | A1 観測 | X の値は、W で観測される（読み取られる） | 公理 | `Observed W X` |
 | A2 記録 | X の値は、K に記録される | 公理 | `RecordedIn K X` |
 | A3 Lean に渡す | X の値は、機械的に Lean に渡される | 公理 | `PassedToLean X` |
-| A4 以下 | X は、Y 以下である。X、Y が集まりのときは、X は Y に含まれる | X ≤ Y | `AtMost X Y` |
-| B 一致 | X は、Y と一致する | X ≤ Y ∧ Y ≤ X | `Matches X Y` |
-| B 未満 | X は、Y 未満である | X ≤ Y ∧ ¬(Y ≤ X) | `LessThan X Y` |
+| A4 以下 | X は、Y 以下である。X と Y は同一の空間の要素で、その空間では反射律と反対称律が成り立つ | X ≤ Y | `AtMost X Y` |
+| B 一致 | X は、Y と一致する | X ≤ Y ∧ Y ≤ X = (X = Y) | `Matches X Y`（`matches_iff_eq`） |
+| B 未満 | X は、Y 未満である | X ≤ Y ∧ ¬(Y ≤ X) = X ≤ Y ∧ ¬B1(X, Y) | `LessThan X Y`（`lessThan_iff_atMost_and_not_matches`） |
 | B 範囲 | T は、L 以上 H 以下である | L ≤ T ∧ T ≤ H | `InRange L T H` |
 
 値が無いことに意味がある値（Option）は、`OptionMatches`（どちらも値が無いか、どちらも値があって一致する）で比べる。

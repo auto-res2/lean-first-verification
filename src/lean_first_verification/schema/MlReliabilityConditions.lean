@@ -799,25 +799,25 @@ opaque RecordedIn {σ α : Type} (store : σ) (value : α) : Prop
 /-- A3（公理）：X の値は、機械的に Lean に渡される。 -/
 opaque PassedToLean {α : Type} (value : α) : Prop
 
-/-- A4：X は、Y 以下である。X、Y が集まりのときは、X は Y に含まれる。 -/
-abbrev AtMost {α : Type} [PartialOrder α] (x y : α) : Prop := x ≤ y
+/-- A4：X は、Y 以下である。X と Y は同一の空間の要素で、その空間では反射律と反対称律が成り立つ。 -/
+abbrev AtMost {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] (x y : α) : Prop := x ≤ y
 
-/-- B（一致）：X は、Y と一致する。X ≤ Y であり、Y ≤ X である（A4 の両向き）。 -/
-abbrev Matches {α : Type} [PartialOrder α] (x y : α) : Prop :=
+/-- B（一致）：X は、Y と一致する。X ≤ Y であり、Y ≤ X である（A4 の両向き）。X = Y と同じ（matches_iff_eq）。 -/
+abbrev Matches {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] (x y : α) : Prop :=
   AtMost x y ∧ AtMost y x
 
 -- 大きな型（組の並びの Option など）だと、一致の両向きのまとまりで型クラスの探索が大きさの上限を超えるので、型によらずに置く
-instance (priority := high) {α : Type} [PartialOrder α] [DecidableLE α] (x y : α) : Decidable (Matches x y) :=
+instance (priority := high) {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] [DecidableLE α] (x y : α) : Decidable (Matches x y) :=
   inferInstanceAs (Decidable (AtMost x y ∧ AtMost y x))
 
 /-- x と y は、どちらも値が無いか、どちらも値があって一致する。 -/
-abbrev OptionMatches {α : Type} [PartialOrder α] (x y : Option α) : Prop :=
+abbrev OptionMatches {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] (x y : Option α) : Prop :=
   match x, y with
   | none, none => True
   | some a, some b => AtMost a b ∧ AtMost b a
   | _, _ => False
 
-instance {α : Type} [PartialOrder α] [DecidableLE α] (x y : Option α) : Decidable (OptionMatches x y) :=
+instance {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] [DecidableLE α] (x y : Option α) : Decidable (OptionMatches x y) :=
   match x, y with
   | none, none => isTrue trivial
   | some a, some b => inferInstanceAs (Decidable (AtMost a b ∧ AtMost b a))
@@ -871,11 +871,21 @@ abbrev EnvironmentMatches (x y : Environment) : Prop :=
 abbrev ParallelismMatches (x y : Parallelism) : Prop :=
   AtMost x.threadCount y.threadCount ∧ AtMost y.threadCount x.threadCount ∧ AtMost x.processCount y.processCount ∧ AtMost y.processCount x.processCount ∧ AtMost x.gpuCount y.gpuCount ∧ AtMost y.gpuCount x.gpuCount
 
-/-- B（未満）：X は、Y 未満である。X ≤ Y であり、Y ≤ X ではない。 -/
-abbrev LessThan {α : Type} [PartialOrder α] (x y : α) : Prop := AtMost x y ∧ ¬ AtMost y x
+/-- B（未満）：X は、Y 未満である。X ≤ Y であり、Y ≤ X ではない。X ≤ Y であり、B1(X, Y) ではない、と同じ（lessThan_iff_atMost_and_not_matches）。 -/
+abbrev LessThan {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] (x y : α) : Prop := AtMost x y ∧ ¬ AtMost y x
 
 /-- B（範囲）：T は、L 以上 H 以下である。 -/
-abbrev InRange {α : Type} [PartialOrder α] (l t h : α) : Prop := AtMost l t ∧ AtMost t h
+abbrev InRange {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] (l t h : α) : Prop := AtMost l t ∧ AtMost t h
+
+/-- 一致は、反射律と反対称律から、等しいことと同じになる。 -/
+theorem matches_iff_eq {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] (x y : α) : Matches x y ↔ x = y :=
+  ⟨fun h => Std.Antisymm.antisymm x y h.1 h.2,
+   fun h => h ▸ ⟨Std.Refl.refl (r := fun a b : α => a ≤ b) x, Std.Refl.refl (r := fun a b : α => a ≤ b) x⟩⟩
+
+/-- 未満は、以下であって一致しないことと同じである。 -/
+theorem lessThan_iff_atMost_and_not_matches {α : Type} [LE α] [@Std.Refl α (· ≤ ·)] [@Std.Antisymm α (· ≤ ·)] (x y : α) :
+    LessThan x y ↔ AtMost x y ∧ ¬ Matches x y :=
+  ⟨fun h => ⟨h.1, fun m => h.2 m.2⟩, fun h => ⟨h.1, fun yx => h.2 ⟨h.1, yx⟩⟩⟩
 
 /-! ## R の中で使う補助の定義 -/
 
