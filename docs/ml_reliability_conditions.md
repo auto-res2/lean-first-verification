@@ -5,7 +5,7 @@ ML 研究でよく取る工程について、宣言するものと、検証す�
 - ML 研究での一般的な工程を、クラスタ（小分類）に分ける
 - 小分類ごとに、工程を表す文を、「検証するもの」がすべて真であること、と定義する。文の変数は、工程の入力（データセット X など）、宣言するもの（関数 F など）、出力（データセット Y など）を表す。「宣言と一致する」は、宣言するものの変数の値と一致すること
 - Lean では、小分類ごとに、まず信頼性条件の定義（R。表の 1 行に 1 つ）を表と同じ順に並べ、その後に定義を置く。R の説明の文は、表の「条件名（検証器）：検証するもの」
-- どの R も、公理 A1〜A4 のどれか、または A から作った B（一致、未満、範囲）に、引数を渡したもの。表の「A・B」の列が、その R が使う A か B（下の「公理 A1〜A4 と B」）
+- どの R も、公理 A1〜A4 のどれかに、引数を渡したもの。表の「A・B」の列が、その R が使う A（下の「公理 A1〜A4 と B」）。A から作った B（一致、未満、範囲）は、ターゲット主張 T で使う
 - 定義は、ほかの工程を見ない。工程どうしのつながりは、ターゲット主張の中で、前の工程の出力の変数を、次の工程の入力の変数に渡して表す（例: 読み込みの Y を、プロンプトの作成の D に渡す）。工程の順番も、この渡し方で決まる
 - 宣言した関数と出力の名前は 1 つの工程でだけ使う
 - 「検証するもの」の読み方
@@ -32,7 +32,7 @@ ML 研究でよく取る工程について、宣言するものと、検証す�
 
 ## 公理 A1〜A4 と B
 
-R の中の比べる所は、どれもここの A か B に引数を渡す形で書く。R の前には、「どの…でも」（∀）、「どれかの…で」（∃）、「どの i でも」、「（…の場合）」（→）を置くことがある。比べる値の型は変えない。構造体と並びは、フィールドごと、何番目ごとに一致で比べる。「X は Y に含まれる」は「X は Y のどれかと一致する」（∃ と一致）、「X は Y に含まれない」は「X は Y のどれとも一致しない」と書く。並びを問わない一致は、どの値でも、その値と一致するものの数が一致する、と書く。
+R の中の比べる所は、どれもここの A に引数を渡す形で書く。B は、A から作った述語で、ターゲット主張 T で使う（R では、定義の右辺のとおり A4 に展開して書く）。R の前には、「どの…でも」（∀）、「どれかの…で」（∃）、「どの i でも」、「（…の場合）」（→）を置くことがある。比べる値の型は変えない。構造体と並びは、フィールドごと、何番目ごとに一致で比べる。「X は Y に含まれる」は「X は Y のどれかと一致する」（∃ と一致）、「X は Y に含まれない」は「X は Y のどれとも一致しない」と書く。並びを問わない一致は、どの値でも、その値と一致するものの数が一致する、と書く。
 
 | 記号 | 文 | 定義 | Lean |
 |---|---|---|---|
@@ -54,11 +54,11 @@ R の中の比べる所は、どれもここの A か B に引数を渡す形で
 |---|---|---|---|---|
 | artifact への記録条件 | workflow ファイルが checkout した commit の値は、プロセスの外で観測される | 公理 | A1 | `CommitCondition.checkoutObserved` |
 | 〃 | workflow ファイルが checkout した commit の値は、artifact に記録される | 公理 | A2 | `CommitCondition.checkoutRecorded` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | commit の値は、AIRAS のパーサーで観測される | 公理 | A1 | `CommitCondition.readByParser` |
 | 〃 | commit の値は、機械的に Lean に渡される | 公理 | A3 | `CommitCondition.passedToLean` |
-| 宣言一致の条件 | Lean に渡された commit は、宣言した commit と一致する | Lean | 一致 | `CommitCondition.commitMatches` |
-| HARKing の条件 | 検証の時の宣言のチェックサムは、実験の run の時の宣言のチェックサムと一致する（宣言は、実験の run が始まる前の commit に含まれている） | GitHub | 一致 | `CommitCondition.declarationBeforeRun` |
+| 宣言一致の条件 | Lean に渡された commit は、宣言した commit と一致する | Lean | A4 | `CommitCondition.commitMatches` |
+| HARKing の条件 | 検証の時の宣言のチェックサムは、実験の run の時の宣言のチェックサムと一致する（宣言は、実験の run が始まる前の commit に含まれている） | GitHub | A4 | `CommitCondition.declarationBeforeRun` |
 
 ## 共通の信頼性条件の定義
 
@@ -68,7 +68,7 @@ R の中の比べる所は、どれもここの A か B に引数を渡す形で
 
 | 条件名 | 検証するもの | 検証器 | A・B | Lean |
 |---|---|---|---|---|
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 
 ### 仕様 S の条件
 
@@ -76,15 +76,15 @@ R の中の比べる所は、どれもここの A か B に引数を渡す形で
 
 | 条件名 | 検証するもの | 検証器 | A・B | Lean |
 |---|---|---|---|---|
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
 
 ### 乱数
 
@@ -92,8 +92,8 @@ R の中の比べる所は、どれもここの A か B に引数を渡す形で
 
 | 条件名 | 検証するもの | 検証器 | A・B | Lean |
 |---|---|---|---|---|
-| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | A4 | `GeneratorMatches` |
 
 ### 引数の観測
 
@@ -101,7 +101,7 @@ R の中の比べる所は、どれもここの A か B に引数を渡す形で
 
 | 条件名 | 検証するもの | 検証器 | A・B | Lean |
 |---|---|---|---|---|
-| artifact への記録条件 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
+| artifact への記録条件 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
 
 ### 系列
 
@@ -109,9 +109,9 @@ R の中の比べる所は、どれもここの A か B に引数を渡す形で
 
 | 条件名 | 検証するもの | 検証器 | A・B | Lean |
 |---|---|---|---|---|
-| 入力と出力の条件 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | 一致 | `FromEarlierInSeries` |
+| 入力と出力の条件 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | A4 | `FromEarlierInSeries` |
 | コードの条件 | （上限を宣言した場合）どの系列でも、Lean に渡された関数 F の呼び出しの数は、宣言した上限以下である | Lean | A4 | `CallsWithinSeriesLimit` |
-| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | 一致 | `CallsInSeries` |
+| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | A4 | `CallsInSeries` |
 
 ### agent がその場所の中身を閲覧していない（R の中で使う補助）
 
@@ -148,18 +148,18 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | 実験のプロセスの最大メモリ使用量の値は、artifact に記録される | 公理 | A2 | `UsesEnvironment.maxMemoryRecorded` |
 | 〃 | 別の計算機で動かした実行（送ったコードとファイル、作業の場所の最初のファイル、記録のチェックサム）の値は、プロセスの外で観測される | 公理 | A1 | `UsesEnvironment.remoteRunObserved` |
 | 〃 | 別の計算機で動かした実行（送ったコードとファイル、作業の場所の最初のファイル、記録のチェックサム）の値は、artifact に記録される | 公理 | A2 | `UsesEnvironment.remoteRunRecorded` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `UsesEnvironment.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `UsesEnvironment.passedToLean` |
-| 宣言一致の条件 | Lean に渡された計算機の値は、宣言した計算機の値と一致する | Lean | 一致 | `UsesEnvironment.environmentMatches` |
-| 〃 | Lean に渡された並列数は、宣言した並列数と一致する | Lean | 一致 | `UsesEnvironment.parallelismMatches` |
+| 宣言一致の条件 | Lean に渡された計算機の値は、宣言した計算機の値と一致する | Lean | A4 | `UsesEnvironment.environmentMatches` |
+| 〃 | Lean に渡された並列数は、宣言した並列数と一致する | Lean | A4 | `UsesEnvironment.parallelismMatches` |
 | 〃 | Lean に渡された実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である | Lean | A4 | `UsesEnvironment.usageWithinParallelism` |
 | 〃 | Lean に渡された実行中のメモリ使用量は、Lean に渡された最大メモリ使用量以下である | Lean | A4 | `UsesEnvironment.usageWithinMaxMemory` |
 | 〃 | Lean に渡された最大メモリ使用量は、宣言した上限以下である | Lean | A4 | `UsesEnvironment.maxMemoryWithinLimit` |
-| 〃 | 宣言した、別の計算機で動かすかどうかは、Lean に渡された、別の計算機で動かした実行があるかどうかと一致する | Lean | 一致 | `UsesEnvironment.remoteMatches` |
-| 〃 | （別の計算機で動かす場合）計算機に送ったコードのチェックサムは、宣言した commit のコードのチェックサムと一致する | Lean | 一致 | `UsesEnvironment.sentCodeMatches` |
-| 〃 | （別の計算機で動かす場合）どの値でも、計算機の作業の場所の最初のファイルのうちその値と一致するものの数は、送ったコードのファイルのうちその値と一致するものの数と一致する | Lean | 一致 | `UsesEnvironment.freshWorkspace` |
-| 〃 | （別の計算機で動かす場合）持ち帰った記録のチェックサムは、計算機の側で計算したチェックサムと一致する | Lean | 一致 | `UsesEnvironment.returnedRecordMatches` |
+| 〃 | 宣言した、別の計算機で動かすかどうかは、Lean に渡された、別の計算機で動かした実行があるかどうかと一致する | Lean | A4 | `UsesEnvironment.remoteMatches` |
+| 〃 | （別の計算機で動かす場合）計算機に送ったコードのチェックサムは、宣言した commit のコードのチェックサムと一致する | Lean | A4 | `UsesEnvironment.sentCodeMatches` |
+| 〃 | （別の計算機で動かす場合）どの値でも、計算機の作業の場所の最初のファイルのうちその値と一致するものの数は、送ったコードのファイルのうちその値と一致するものの数と一致する | Lean | A4 | `UsesEnvironment.freshWorkspace` |
+| 〃 | （別の計算機で動かす場合）持ち帰った記録のチェックサムは、計算機の側で計算したチェックサムと一致する | Lean | A4 | `UsesEnvironment.returnedRecordMatches` |
 
 ### コード・依存ライブラリ
 
@@ -178,12 +178,12 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | 実験に使われた言語と依存ライブラリ（言語、ランタイムの版、依存ライブラリの名前と版、git から入れたライブラリの取得元と commit）の値は、artifact に記録される | 公理 | A2 | `UsesCode.languageRecorded` |
 | 〃 | 実行（実行コマンド、引数、設定）の値は、実験のプロセスの起動時の受け渡しで観測される | 公理 | A1 | `UsesCode.executionObserved` |
 | 〃 | 実行（実行コマンド、引数、設定）の値は、artifact に記録される | 公理 | A2 | `UsesCode.executionRecorded` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `UsesCode.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `UsesCode.passedToLean` |
-| 宣言一致の条件 | Lean に渡された言語と依存ライブラリの値は、宣言した言語と依存ライブラリの値と一致する | Lean | 一致 | `UsesCode.languageMatches` |
-| 〃 | Lean に渡された git から入れたライブラリの取得元と commit は、宣言した取得元と commit と一致する | Lean | 一致 | `UsesCode.gitDependenciesMatch` |
-| 〃 | Lean に渡された実行の値は、宣言した実行の値と一致する | Lean | 一致 | `UsesCode.executionMatches` |
+| 宣言一致の条件 | Lean に渡された言語と依存ライブラリの値は、宣言した言語と依存ライブラリの値と一致する | Lean | A4 | `UsesCode.languageMatches` |
+| 〃 | Lean に渡された git から入れたライブラリの取得元と commit は、宣言した取得元と commit と一致する | Lean | A4 | `UsesCode.gitDependenciesMatch` |
+| 〃 | Lean に渡された実行の値は、宣言した実行の値と一致する | Lean | A4 | `UsesCode.executionMatches` |
 
 ## データセット
 
@@ -201,15 +201,15 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験の前にダウンロードしたファイル（URL またはパス、ファイルのチェックサム、件数、項目）の値は、プロセスの外で観測される | 公理 | A1 | `DownloadsDataset.observed` |
 | 〃 | 実験の前にダウンロードしたファイル（URL またはパス、ファイルのチェックサム、件数、項目）の値は、artifact に記録される | 公理 | A2 | `DownloadsDataset.recorded` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `DownloadsDataset.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `DownloadsDataset.passedToLean` |
-| 入力と出力の条件 | ファイル Z の値（パス、チェックサム、件数、項目）は、Lean に渡されたダウンロードしたファイルの値のどれかと一致する | Lean | 一致 | `DownloadsDataset.inRecord` |
-| 宣言一致の条件 | 宣言したデータセットの URL またはパスは、Lean に渡された URL またはパスのどれかと一致する | Lean | 一致 | `DownloadsDataset.declaredInRecord` |
-| 〃 | Lean に渡されたどのダウンロードでも、URL またはパスは、宣言したデータセットの URL またはパスと一致する | Lean | 一致 | `DownloadsDataset.onlyDeclared` |
-| 〃 | Lean に渡されたどのダウンロードでも、ファイルのチェックサムは、宣言したチェックサムと一致する | Lean | 一致 | `DownloadsDataset.checksumMatches` |
-| 〃 | Lean に渡されたどのダウンロードでも、項目の数は、宣言した項目の数と一致する | Lean | 一致 | `DownloadsDataset.fieldCountMatches` |
-| 〃 | Lean に渡されたどのダウンロードでも、項目（名前、型、件数、形）のどれも、宣言した項目のどれかと一致する | Lean | 一致 | `DownloadsDataset.fieldsMatch` |
+| 入力と出力の条件 | ファイル Z の値（パス、チェックサム、件数、項目）は、Lean に渡されたダウンロードしたファイルの値のどれかと一致する | Lean | A4 | `DownloadsDataset.inRecord` |
+| 宣言一致の条件 | 宣言したデータセットの URL またはパスは、Lean に渡された URL またはパスのどれかと一致する | Lean | A4 | `DownloadsDataset.declaredInRecord` |
+| 〃 | Lean に渡されたどのダウンロードでも、URL またはパスは、宣言したデータセットの URL またはパスと一致する | Lean | A4 | `DownloadsDataset.onlyDeclared` |
+| 〃 | Lean に渡されたどのダウンロードでも、ファイルのチェックサムは、宣言したチェックサムと一致する | Lean | A4 | `DownloadsDataset.checksumMatches` |
+| 〃 | Lean に渡されたどのダウンロードでも、項目の数は、宣言した項目の数と一致する | Lean | A4 | `DownloadsDataset.fieldCountMatches` |
+| 〃 | Lean に渡されたどのダウンロードでも、項目（名前、型、件数、形）のどれも、宣言した項目のどれかと一致する | Lean | A4 | `DownloadsDataset.fieldsMatch` |
 
 ### データセットの読み込み
 
@@ -226,33 +226,33 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの読み込み（関数の名前、引数、読み込んだファイルのチェックサム、読み込んだデータの件数、項目、値、読み書きした関数、読み書きしたファイル）の値は、OS レベルで観測される | 公理 | A1 | `LoadsDataset.observed` |
 | 〃 | 実験のプロセスの読み込み（関数の名前、引数、読み込んだファイルのチェックサム、読み込んだデータの件数、項目、値、読み書きした関数、読み書きしたファイル）の値は、artifact に記録される | 公理 | A2 | `LoadsDataset.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `LoadsDataset.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `LoadsDataset.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | （数を宣言した場合）Lean に渡された読み込みの呼び出しの数は、宣言した数と一致する | Lean | 一致 | `LoadsDataset.callCountMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | （数を宣言した場合）Lean に渡された読み込みの呼び出しの数は、宣言した数と一致する | Lean | A4 | `LoadsDataset.callCountMatches` |
 | 〃 | （上限を宣言した場合）Lean に渡された読み込みの呼び出しの数は、宣言した上限以下である | Lean | A4 | `LoadsDataset.callCountWithinLimit` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `LoadsDataset.functionMatches` |
-| 入力と出力の条件 | どの i でも、データセット Yᵢ は、ファイル Zᵢ を読んだ関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `LoadsDataset.callMaps` |
-| 〃 | （表のファイルの場合）どの i でも、データセット Yᵢ の件数は、ファイル Zᵢ のどの項目の件数とも一致する | Lean | 一致 | `LoadsDataset.rowCountMatches` |
-| 〃 | （表のファイルの場合）どの i でも、データセット Yᵢ のどの値でも、項目は、ファイル Zᵢ の項目と一致する | Lean | 一致 | `LoadsDataset.fieldNamesMatch` |
-| 〃 | どの i でも、データセット Yᵢ の値は、ファイル Zᵢ の値と一致する | Lean | 一致 | `LoadsDataset.valuesMatch` |
-| 〃 | どの i でも、Lean に渡された、ファイル Zᵢ のフォルダへの書き込みの集まりは、空の集まりと一致する | Lean | 一致 | `LoadsDataset.folderUnchanged` |
-| 宣言一致の条件 | （表のファイルの場合）どのデータセット Yᵢ のどの値でも、どの名前でも、項目のうちその名前と一致するものの数は、宣言した説明変数と目的変数の項目のうちその名前と一致するものの数と一致する | Lean | 一致 | `LoadsDataset.fieldsDeclared` |
-| リーク防止の条件 | （正解が別のファイルの場合）Lean に渡された、正解のファイルを読んだ呼び出しの関数のどれも、宣言した評価指標の関数のどれかと一致する | Lean | 一致 | `LoadsDataset.answerReadOnlyByEvaluation` |
-| ログの改変の条件 | （分割の関数が無い場合）Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する | Agentのログを検証する（ログの改変の検知） | 一致 | `LoadsDataset.testLogIntact` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `LoadsDataset.functionMatches` |
+| 入力と出力の条件 | どの i でも、データセット Yᵢ は、ファイル Zᵢ を読んだ関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `LoadsDataset.callMaps` |
+| 〃 | （表のファイルの場合）どの i でも、データセット Yᵢ の件数は、ファイル Zᵢ のどの項目の件数とも一致する | Lean | A4 | `LoadsDataset.rowCountMatches` |
+| 〃 | （表のファイルの場合）どの i でも、データセット Yᵢ のどの値でも、項目は、ファイル Zᵢ の項目と一致する | Lean | A4 | `LoadsDataset.fieldNamesMatch` |
+| 〃 | どの i でも、データセット Yᵢ の値は、ファイル Zᵢ の値と一致する | Lean | A4 | `LoadsDataset.valuesMatch` |
+| 〃 | どの i でも、Lean に渡された、ファイル Zᵢ のフォルダへの書き込みの集まりは、空の集まりと一致する | Lean | A4 | `LoadsDataset.folderUnchanged` |
+| 宣言一致の条件 | （表のファイルの場合）どのデータセット Yᵢ のどの値でも、どの名前でも、項目のうちその名前と一致するものの数は、宣言した説明変数と目的変数の項目のうちその名前と一致するものの数と一致する | Lean | A4 | `LoadsDataset.fieldsDeclared` |
+| リーク防止の条件 | （正解が別のファイルの場合）Lean に渡された、正解のファイルを読んだ呼び出しの関数のどれも、宣言した評価指標の関数のどれかと一致する | Lean | A4 | `LoadsDataset.answerReadOnlyByEvaluation` |
+| ログの改変の条件 | （分割の関数が無い場合）Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する | Agentのログを検証する（ログの改変の検知） | A4 | `LoadsDataset.testLogIntact` |
 | リーク防止の条件 | （分割の関数が無い場合）Lean に渡された、実験の run の起動より後に hook が GitHub にログを足した回数は、1 以上である | Agentのログを検証する（ログの改変の検知） | A4 | `LoadsDataset.testLogContinues` |
-| 〃 | （分割の関数が無い場合）宣言したテストデータのブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する | Agentのログを検証する（ブラックリストとの照合） | 一致 | `LoadsDataset.testBlacklistChecked` |
-| 〃 | （分割の関数が無い場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したテストデータの場所のどれとも一致しない | Agentのログを検証する（ブラックリストとの照合） | 一致 | `LoadsDataset.testDataNotViewed` |
+| 〃 | （分割の関数が無い場合）宣言したテストデータのブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する | Agentのログを検証する（ブラックリストとの照合） | A4 | `LoadsDataset.testBlacklistChecked` |
+| 〃 | （分割の関数が無い場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したテストデータの場所のどれとも一致しない | Agentのログを検証する（ブラックリストとの照合） | A4 | `LoadsDataset.testDataNotViewed` |
 
 ### データセットの取り出し・生成
 
@@ -268,32 +268,32 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの生成（関数の名前、引数、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される | 公理 | A1 | `GeneratesDataset.observed` |
 | 〃 | 実験のプロセスの生成（関数の名前、引数、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される | 公理 | A2 | `GeneratesDataset.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `GeneratesDataset.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `GeneratesDataset.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | （数を宣言した場合）Lean に渡された生成の呼び出しの数は、宣言した数と一致する | Lean | 一致 | `GeneratesDataset.callCountMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | （数を宣言した場合）Lean に渡された生成の呼び出しの数は、宣言した数と一致する | Lean | A4 | `GeneratesDataset.callCountMatches` |
 | 〃 | （上限を宣言した場合）Lean に渡された生成の呼び出しの数は、宣言した上限以下である | Lean | A4 | `GeneratesDataset.callCountWithinLimit` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `GeneratesDataset.functionMatches` |
-| 入力と出力の条件 | データセット Y のどの値も、関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `GeneratesDataset.callMaps` |
-| 宣言一致の条件 | 宣言したどの項目でも、件数は、データセット Y の件数と一致する | Lean | 一致 | `GeneratesDataset.rowCountMatches` |
-| 〃 | データセット Y のどの値でも、項目は、宣言した項目と一致する | Lean | 一致 | `GeneratesDataset.fieldsMatch` |
-| リーク防止の条件 | Lean に渡された、正解の項目を入力に受け取った呼び出しの関数のどれも、宣言した関数のどれかと一致する | Lean | 一致 | `GeneratesDataset.answerOnlyToDeclared` |
-| ログの改変の条件 | （正解の場所を宣言した場合）Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する | Agentのログを検証する（ログの改変の検知） | 一致 | `GeneratesDataset.answerLogIntact` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `GeneratesDataset.functionMatches` |
+| 入力と出力の条件 | データセット Y のどの値も、関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `GeneratesDataset.callMaps` |
+| 宣言一致の条件 | 宣言したどの項目でも、件数は、データセット Y の件数と一致する | Lean | A4 | `GeneratesDataset.rowCountMatches` |
+| 〃 | データセット Y のどの値でも、項目は、宣言した項目と一致する | Lean | A4 | `GeneratesDataset.fieldsMatch` |
+| リーク防止の条件 | Lean に渡された、正解の項目を入力に受け取った呼び出しの関数のどれも、宣言した関数のどれかと一致する | Lean | A4 | `GeneratesDataset.answerOnlyToDeclared` |
+| ログの改変の条件 | （正解の場所を宣言した場合）Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する | Agentのログを検証する（ログの改変の検知） | A4 | `GeneratesDataset.answerLogIntact` |
 | リーク防止の条件 | （正解の場所を宣言した場合）Lean に渡された、実験の run の起動より後に hook が GitHub にログを足した回数は、1 以上である | Agentのログを検証する（ログの改変の検知） | A4 | `GeneratesDataset.answerLogContinues` |
-| 〃 | （正解の場所を宣言した場合）宣言したデータセット Y の正解のブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する | Agentのログを検証する（ブラックリストとの照合） | 一致 | `GeneratesDataset.answerBlacklistChecked` |
-| 〃 | （正解の場所を宣言した場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したデータセット Y の正解の場所のどれとも一致しない | Agentのログを検証する（ブラックリストとの照合） | 一致 | `GeneratesDataset.answersNotViewed` |
-| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |
+| 〃 | （正解の場所を宣言した場合）宣言したデータセット Y の正解のブラックリストのどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する | Agentのログを検証する（ブラックリストとの照合） | A4 | `GeneratesDataset.answerBlacklistChecked` |
+| 〃 | （正解の場所を宣言した場合）Lean に渡された、ブラックリストとの照合で一致があった場所のどれも、宣言したデータセット Y の正解の場所のどれとも一致しない | Agentのログを検証する（ブラックリストとの照合） | A4 | `GeneratesDataset.answersNotViewed` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | A4 | `GeneratorMatches` |
 
 ### 環境との相互作用
 
@@ -311,30 +311,30 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの相互作用（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、OS レベルで観測される | 公理 | A1 | `InteractsWithEnvironment.observed` |
 | 〃 | 実験のプロセスの相互作用（関数の名前、引数、渡された環境と入力、返した観測、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される | 公理 | A2 | `InteractsWithEnvironment.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `InteractsWithEnvironment.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `InteractsWithEnvironment.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `InteractsWithEnvironment.functionMatches` |
-| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | 一致 | `CallsInSeries` |
-| 入力と出力の条件 | どの i でも、観測 Yᵢ は、環境 E のどれかと入力 Xᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `InteractsWithEnvironment.callMaps` |
-| 〃 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | 一致 | `FromEarlierInSeries` |
-| 〃 | どの系列でも、関数 F のどの 2 つの呼び出しでも、環境 E のどの値も、一方が受け取ったもののどれかと一致するときに限り、もう一方が受け取ったもののどれかと一致する | Lean | 一致 | `InteractsWithEnvironment.oneEnvironmentPerSeries` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `InteractsWithEnvironment.functionMatches` |
+| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | A4 | `CallsInSeries` |
+| 入力と出力の条件 | どの i でも、観測 Yᵢ は、環境 E のどれかと入力 Xᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `InteractsWithEnvironment.callMaps` |
+| 〃 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | A4 | `FromEarlierInSeries` |
+| 〃 | どの系列でも、関数 F のどの 2 つの呼び出しでも、環境 E のどの値も、一方が受け取ったもののどれかと一致するときに限り、もう一方が受け取ったもののどれかと一致する | Lean | A4 | `InteractsWithEnvironment.oneEnvironmentPerSeries` |
 | 〃 | どの環境でも、関数 F の呼び出しがある系列の数は、1 以下である | Lean | A4 | `InteractsWithEnvironment.oneSeriesPerEnvironment` |
-| コードの条件 | 関数 F のどの呼び出しでも、Lean に渡されたどの入力の値も、宣言した範囲の下限以上、上限以下である | Lean | 範囲 | `InteractsWithEnvironment.inputsInRanges` |
-| リーク防止の条件 | 観測 Y のどの値でも、項目のどれも、宣言した観測の項目のどれかと一致する | Lean | 一致 | `InteractsWithEnvironment.observedFieldsOnly` |
+| コードの条件 | 関数 F のどの呼び出しでも、Lean に渡されたどの入力の値も、宣言した範囲の下限以上、上限以下である | Lean | A4 | `InteractsWithEnvironment.inputsInRanges` |
+| リーク防止の条件 | 観測 Y のどの値でも、項目のどれも、宣言した観測の項目のどれかと一致する | Lean | A4 | `InteractsWithEnvironment.observedFieldsOnly` |
 | コードの条件 | どの環境でも、Lean に渡された呼び出しの数は、宣言した上限以下である | Lean | A4 | `InteractsWithEnvironment.callsWithinLimit` |
-| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | A4 | `GeneratorMatches` |
 
 ### データセットの統計量の計算
 
@@ -351,22 +351,22 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの統計量の計算（関数の名前、引数、渡されたデータ、返した統計量）の値は、OS レベルで観測される | 公理 | A1 | `ComputesStatistics.observed` |
 | 〃 | 実験のプロセスの統計量の計算（関数の名前、引数、渡されたデータ、返した統計量）の値は、artifact に記録される | 公理 | A2 | `ComputesStatistics.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `ComputesStatistics.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `ComputesStatistics.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `ComputesStatistics.functionMatches` |
-| 入力と出力の条件 | どの i でも、統計量 Sᵢ は、データセット Xᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `ComputesStatistics.callMaps` |
-| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つのデータセット Xᵢ で、Lean に渡された、渡されたデータのどれも、Xᵢ のどれかと一致する | Lean | 一致 | `ComputesStatistics.onlyInputData` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `ComputesStatistics.functionMatches` |
+| 入力と出力の条件 | どの i でも、統計量 Sᵢ は、データセット Xᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `ComputesStatistics.callMaps` |
+| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つのデータセット Xᵢ で、Lean に渡された、渡されたデータのどれも、Xᵢ のどれかと一致する | Lean | A4 | `ComputesStatistics.onlyInputData` |
 
 ### データセットの前処理
 
@@ -386,25 +386,25 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの前処理（関数の名前、引数、渡されたデータ、渡された統計量、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される | 公理 | A1 | `Preprocesses.observed` |
 | 〃 | 実験のプロセスの前処理（関数の名前、引数、渡されたデータ、渡された統計量、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される | 公理 | A2 | `Preprocesses.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `Preprocesses.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `Preprocesses.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | （数を宣言した場合）Lean に渡された前処理の呼び出しの数は、宣言した数と一致する | Lean | 一致 | `Preprocesses.callCountMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | （数を宣言した場合）Lean に渡された前処理の呼び出しの数は、宣言した数と一致する | Lean | A4 | `Preprocesses.callCountMatches` |
 | 〃 | （上限を宣言した場合）Lean に渡された前処理の呼び出しの数は、宣言した上限以下である | Lean | A4 | `Preprocesses.callCountWithinLimit` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `Preprocesses.functionMatches` |
-| 入力と出力の条件 | どの i でも、データセット Yᵢ は、データセット Xᵢ と統計量 Sᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `Preprocesses.callMaps` |
-| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `Preprocesses.functionMatches` |
+| 入力と出力の条件 | どの i でも、データセット Yᵢ は、データセット Xᵢ と統計量 Sᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `Preprocesses.callMaps` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | A4 | `GeneratorMatches` |
 
 ### データセットの分割
 
@@ -422,34 +422,34 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの分割（関数の名前、引数、渡されたデータ、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される | 公理 | A1 | `Splits.observed` |
 | 〃 | 実験のプロセスの分割（関数の名前、引数、渡されたデータ、返したデータ、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される | 公理 | A2 | `Splits.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `Splits.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `Splits.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | （数を宣言した場合）Lean に渡された分割の呼び出しの数は、宣言した数と一致する | Lean | 一致 | `Splits.callCountMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | （数を宣言した場合）Lean に渡された分割の呼び出しの数は、宣言した数と一致する | Lean | A4 | `Splits.callCountMatches` |
 | 〃 | （上限を宣言した場合）Lean に渡された分割の呼び出しの数は、宣言した上限以下である | Lean | A4 | `Splits.callCountWithinLimit` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `Splits.functionMatches` |
-| 〃 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の行のどれも、入力 Xᵢ の行のどれかと一致する | Lean | 一致 | `Splits.outputRowsFromInput` |
-| 〃 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の件数は、それぞれ宣言した件数（訓練データ、テストデータ）と一致する | Lean | 一致 | `Splits.countsMatch` |
-| 入力と出力の条件 | どの i でも、訓練データ Y₁ᵢ とテストデータ Y₂ᵢ は、データセット Xᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `Splits.callMaps` |
-| リーク防止の条件 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ の行のどれも、分割の出力 Y₂ᵢ の行のどれとも一致しない | Lean | 一致 | `Splits.noOverlap` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `Splits.functionMatches` |
+| 〃 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の行のどれも、入力 Xᵢ の行のどれかと一致する | Lean | A4 | `Splits.outputRowsFromInput` |
+| 〃 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ の件数は、それぞれ宣言した件数（訓練データ、テストデータ）と一致する | Lean | A4 | `Splits.countsMatch` |
+| 入力と出力の条件 | どの i でも、訓練データ Y₁ᵢ とテストデータ Y₂ᵢ は、データセット Xᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `Splits.callMaps` |
+| リーク防止の条件 | どの i でも、Lean に渡された分割の出力 Y₁ᵢ の行のどれも、分割の出力 Y₂ᵢ の行のどれとも一致しない | Lean | A4 | `Splits.noOverlap` |
 | 〃 | 宣言したテストデータの場所の数は、1 以上である | Agentのログを検証する（ブラックリストとの照合） | A4 | `Splits.testDataDeclared` |
-| ログの改変の条件 | Lean に渡された、ログの改変の検知の数（hook がハッシュチェーンの値を足していない道具の呼び出しの数、ログから計算し直したハッシュチェーンと合わない値の数、GitHub にあるログの書き換えと削除の数）は、どれも 0 と一致する | Agentのログを検証する（ログの改変の検知） | 一致 | `AgentLogIntact` |
+| ログの改変の条件 | Lean に渡された、ログの改変の検知の数（hook がハッシュチェーンの値を足していない道具の呼び出しの数、ログから計算し直したハッシュチェーンと合わない値の数、GitHub にあるログの書き換えと削除の数）は、どれも 0 と一致する | Agentのログを検証する（ログの改変の検知） | A4 | `AgentLogIntact` |
 | リーク防止の条件 | Lean に渡された、実験の run の起動より後に hook が GitHub にログを足した回数は、1 以上である | Agentのログを検証する（ログの改変の検知） | A4 | `AgentLogContinues` |
-| 〃 | 宣言したブラックリスト B（場所、中身の行ごとのハッシュ値）のどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する | Agentのログを検証する（ブラックリストとの照合） | 一致 | `BlacklistChecked` |
-| 〃 | Lean に渡された、ブラックリストとの照合で一致があった場所（道具の呼び出しの引数に現れた場所、道具の戻り値に中身の行が現れた場所）のどれも、宣言したブラックリスト B の場所のどれとも一致しない | Agentのログを検証する（ブラックリストとの照合） | 一致 | `BlacklistNotHit` |
-| チェリーピックの条件 | どの i でも、どの行でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ を合わせた行のうちその行と一致するものの数は、入力 Xᵢ の行のうちその行と一致するものの数と一致する | Lean | 一致 | `Splits.allRowsUsed` |
-| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |
+| 〃 | 宣言したブラックリスト B（場所、中身の行ごとのハッシュ値）のどれも、Lean に渡された、agent のログと照合したブラックリストのどれかと一致する | Agentのログを検証する（ブラックリストとの照合） | A4 | `BlacklistChecked` |
+| 〃 | Lean に渡された、ブラックリストとの照合で一致があった場所（道具の呼び出しの引数に現れた場所、道具の戻り値に中身の行が現れた場所）のどれも、宣言したブラックリスト B の場所のどれとも一致しない | Agentのログを検証する（ブラックリストとの照合） | A4 | `BlacklistNotHit` |
+| チェリーピックの条件 | どの i でも、どの行でも、Lean に渡された分割の出力 Y₁ᵢ と Y₂ᵢ を合わせた行のうちその行と一致するものの数は、入力 Xᵢ の行のうちその行と一致するものの数と一致する | Lean | A4 | `Splits.allRowsUsed` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | A4 | `GeneratorMatches` |
 
 ## モデル
 
@@ -467,12 +467,12 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験の前にダウンロードしたモデルのファイル（URL またはパス（識別子、revision）、ファイルのチェックサム）の値は、プロセスの外で観測される | 公理 | A1 | `DownloadsModel.observed` |
 | 〃 | 実験の前にダウンロードしたモデルのファイル（URL またはパス（識別子、revision）、ファイルのチェックサム）の値は、artifact に記録される | 公理 | A2 | `DownloadsModel.recorded` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `DownloadsModel.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `DownloadsModel.passedToLean` |
-| 入力と出力の条件 | ファイル Z の値（パス、チェックサム）は、Lean に渡されたダウンロードしたモデルのファイルの値のどれかと一致する | Lean | 一致 | `DownloadsModel.inRecord` |
-| 宣言一致の条件 | 宣言したモデルの重みの URL またはパス（識別子、revision）は、Lean に渡された URL またはパスのどれかと一致する | Lean | 一致 | `DownloadsModel.declaredInRecord` |
-| 〃 | 宣言した場所からのどのダウンロードでも、Lean に渡されたモデルのファイルのチェックサムは、宣言したチェックサムと一致する | Lean | 一致 | `DownloadsModel.checksumMatches` |
+| 入力と出力の条件 | ファイル Z の値（パス、チェックサム）は、Lean に渡されたダウンロードしたモデルのファイルの値のどれかと一致する | Lean | A4 | `DownloadsModel.inRecord` |
+| 宣言一致の条件 | 宣言したモデルの重みの URL またはパス（識別子、revision）は、Lean に渡された URL またはパスのどれかと一致する | Lean | A4 | `DownloadsModel.declaredInRecord` |
+| 〃 | 宣言した場所からのどのダウンロードでも、Lean に渡されたモデルのファイルのチェックサムは、宣言したチェックサムと一致する | Lean | A4 | `DownloadsModel.checksumMatches` |
 
 ### モデルの初期化
 
@@ -489,24 +489,24 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの初期化（関数の名前、引数、読み込んだ重みのチェックサム、返したモデルの構造、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される | 公理 | A1 | `InitializesModel.observed` |
 | 〃 | 実験のプロセスの初期化（関数の名前、引数、読み込んだ重みのチェックサム、返したモデルの構造、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される | 公理 | A2 | `InitializesModel.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `InitializesModel.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `InitializesModel.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `InitializesModel.functionMatches` |
-| 入力と出力の条件 | どの i でも、モデル Mᵢ は、（重みを読む場合は）重みのファイル Zᵢ を読んだ関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `InitializesModel.callMaps` |
-| 宣言一致の条件 | どのモデル Mᵢ でも、Lean に渡されたモデルの構造（層の種類と大きさ）は、宣言した構造と一致する | Lean | 一致 | `InitializesModel.layersMatch` |
-| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `InitializesModel.functionMatches` |
+| 入力と出力の条件 | どの i でも、モデル Mᵢ は、（重みを読む場合は）重みのファイル Zᵢ を読んだ関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `InitializesModel.callMaps` |
+| 宣言一致の条件 | どのモデル Mᵢ でも、Lean に渡されたモデルの構造（層の種類と大きさ）は、宣言した構造と一致する | Lean | A4 | `InitializesModel.layersMatch` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | A4 | `GeneratorMatches` |
 
 ## 学習
 
@@ -527,29 +527,29 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの学習（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される | 公理 | A1 | `Trains.observed` |
 | 〃 | 実験のプロセスの学習（関数の名前、引数（設定値）、渡されたモデル、渡されたデータ、エポックごとの入力の行、繰り返した回数、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される | 公理 | A2 | `Trains.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `Trains.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `Trains.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、設定値 θ の引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `Trains.settingsMatch` |
-| 〃 | （設定値をその場で生成する探索の場合）どの試行でも、Lean に渡された引数（設定値）は、宣言した範囲の下限以上、上限以下である | Lean | 範囲 | `Trains.settingsInRanges` |
-| 入力と出力の条件 | どの i でも、モデル M′ᵢ は、モデル Mᵢ とデータ Dᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `Trains.callMaps` |
-| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つのモデル Mᵢ とデータ Dᵢ で、Lean に渡された、渡されたもののどれも、Mᵢ と Dᵢ を合わせたもののどれかと一致する | Lean | 一致 | `Trains.onlyInputData` |
-| チェリーピックの条件 | （数を宣言した場合）関数 F のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言したエポック数と一致する | Lean | 一致 | `Trains.epochCountMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、設定値 θ の引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `Trains.settingsMatch` |
+| 〃 | （設定値をその場で生成する探索の場合）どの試行でも、Lean に渡された引数（設定値）は、宣言した範囲の下限以上、上限以下である | Lean | A4 | `Trains.settingsInRanges` |
+| 入力と出力の条件 | どの i でも、モデル M′ᵢ は、モデル Mᵢ とデータ Dᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `Trains.callMaps` |
+| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つのモデル Mᵢ とデータ Dᵢ で、Lean に渡された、渡されたもののどれも、Mᵢ と Dᵢ を合わせたもののどれかと一致する | Lean | A4 | `Trains.onlyInputData` |
+| チェリーピックの条件 | （数を宣言した場合）関数 F のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言したエポック数と一致する | Lean | A4 | `Trains.epochCountMatches` |
 | 〃 | （上限を宣言した場合）関数 F のどの呼び出しでも、Lean に渡された学習の繰り返しの回数は、宣言した上限以下である | Lean | A4 | `Trains.epochCountWithinLimit` |
-| 〃 | 関数 F のどの呼び出しでも、どれか 1 つのデータ Dᵢ で、Lean に渡された学習のデータ（値の鍵）のどれも、Dᵢ の鍵のどれかと一致する | Lean | 一致 | `Trains.epochDataDeclared` |
-| 〃 | どの呼び出しのどのエポックでも、どの行でも、Lean に渡された学習の入力の行のうちその行と一致するものの数は、その呼び出しのデータの行のうちその行と一致するものの数と一致する | Lean | 一致 | `Trains.epochRowsMatch` |
-| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |
+| 〃 | 関数 F のどの呼び出しでも、どれか 1 つのデータ Dᵢ で、Lean に渡された学習のデータ（値の鍵）のどれも、Dᵢ の鍵のどれかと一致する | Lean | A4 | `Trains.epochDataDeclared` |
+| 〃 | どの呼び出しのどのエポックでも、どの行でも、Lean に渡された学習の入力の行のうちその行と一致するものの数は、その呼び出しのデータの行のうちその行と一致するものの数と一致する | Lean | A4 | `Trains.epochRowsMatch` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | A4 | `GeneratorMatches` |
 
 ### モデル選択
 
@@ -566,30 +566,30 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの選択（関数の名前、引数（設定値）、実行された試行、渡された試行、渡されたデータ、選ばれた試行）の値は、OS レベルで観測される | 公理 | A1 | `SelectsModel.observed` |
 | 〃 | 実験のプロセスの選択（関数の名前、引数（設定値）、実行された試行、渡された試行、渡されたデータ、選ばれた試行）の値は、artifact に記録される | 公理 | A2 | `SelectsModel.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `SelectsModel.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `SelectsModel.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | 一致 | `SelectsModel.functionMatches` |
-| 〃 | どの i でも、Lean に渡された選択の出力の試行 Mᵢ は、入力の試行 Θᵢ のどれかと一致する | Lean | 一致 | `SelectsModel.selectedFromTrials` |
-| 〃 | どの i でも、入力の試行 Θᵢ の場所のどれも、Lean に渡された、評価値のある試行の場所のどれかと一致する | Lean | 一致 | `SelectsModel.trialsScored` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | A4 | `SelectsModel.functionMatches` |
+| 〃 | どの i でも、Lean に渡された選択の出力の試行 Mᵢ は、入力の試行 Θᵢ のどれかと一致する | Lean | A4 | `SelectsModel.selectedFromTrials` |
+| 〃 | どの i でも、入力の試行 Θᵢ の場所のどれも、Lean に渡された、評価値のある試行の場所のどれかと一致する | Lean | A4 | `SelectsModel.trialsScored` |
 | 〃 | （大きいほどよい基準の場合）どの i でも、Lean に渡された入力の試行 Θᵢ のどの評価値も、出力の試行 Mᵢ の評価値以下である | Lean | A4 | `SelectsModel.bestByMaximum` |
 | 〃 | （小さいほどよい基準の場合）どの i でも、Lean に渡された出力の試行 Mᵢ の評価値は、入力の試行 Θᵢ のどの評価値以下でもある | Lean | A4 | `SelectsModel.bestByMinimum` |
-| 入力と出力の条件 | どの i でも、モデル Mᵢ は、試行の集まり Θᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `SelectsModel.callMaps` |
-| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つの試行の集まり Θᵢ で、Lean に渡された、渡されたもののどれも、Θᵢ のどれかと一致する | Lean | 一致 | `SelectsModel.onlyTrials` |
-| チェリーピックの条件 | （数を宣言した場合）Lean に渡された試行の実行の回数は、宣言した試行の回数と一致する | Lean | 一致 | `SelectsModel.trialCountMatches` |
+| 入力と出力の条件 | どの i でも、モデル Mᵢ は、試行の集まり Θᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `SelectsModel.callMaps` |
+| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つの試行の集まり Θᵢ で、Lean に渡された、渡されたもののどれも、Θᵢ のどれかと一致する | Lean | A4 | `SelectsModel.onlyTrials` |
+| チェリーピックの条件 | （数を宣言した場合）Lean に渡された試行の実行の回数は、宣言した試行の回数と一致する | Lean | A4 | `SelectsModel.trialCountMatches` |
 | 〃 | （上限を宣言した場合）Lean に渡された試行の実行の回数は、宣言した上限以下である | Lean | A4 | `SelectsModel.trialCountWithinLimit` |
-| 〃 | Lean に渡された、本番の run で実行された試行の数は、失敗したものも含めて、試行の集まり Θ の試行の数の合計と一致する | Lean | 一致 | `SelectsModel.trialCountMatchesTrials` |
-| 〃 | Lean に渡された、本番の run で実行された試行のどれも、失敗したものも含めて、試行の集まり Θ を合わせたもののどれかと一致する | Lean | 一致 | `SelectsModel.trialsPassed` |
+| 〃 | Lean に渡された、本番の run で実行された試行の数は、失敗したものも含めて、試行の集まり Θ の試行の数の合計と一致する | Lean | A4 | `SelectsModel.trialCountMatchesTrials` |
+| 〃 | Lean に渡された、本番の run で実行された試行のどれも、失敗したものも含めて、試行の集まり Θ を合わせたもののどれかと一致する | Lean | A4 | `SelectsModel.trialsPassed` |
 
 ### モデルの統合
 
@@ -606,23 +606,23 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの統合（関数の名前、引数、渡されたモデル、返したモデル）の値は、OS レベルで観測される | 公理 | A1 | `CombinesModels.observed` |
 | 〃 | 実験のプロセスの統合（関数の名前、引数、渡されたモデル、返したモデル）の値は、artifact に記録される | 公理 | A2 | `CombinesModels.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `CombinesModels.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `CombinesModels.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `CombinesModels.functionMatches` |
-| 入力と出力の条件 | どの i でも、モデル Mᵢ は、モデルの集まり Θᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `CombinesModels.callMaps` |
-| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つのモデルの集まり Θᵢ で、Lean に渡された、渡されたもののどれも、Θᵢ のどれかと一致する | Lean | 一致 | `CombinesModels.onlyModels` |
-| 宣言一致の条件 | どの i でも、モデルの集まり Θᵢ のモデルの数は、宣言した数と一致する | Lean | 一致 | `CombinesModels.modelCountMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `CombinesModels.functionMatches` |
+| 入力と出力の条件 | どの i でも、モデル Mᵢ は、モデルの集まり Θᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `CombinesModels.callMaps` |
+| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つのモデルの集まり Θᵢ で、Lean に渡された、渡されたもののどれも、Θᵢ のどれかと一致する | Lean | A4 | `CombinesModels.onlyModels` |
+| 宣言一致の条件 | どの i でも、モデルの集まり Θᵢ のモデルの数は、宣言した数と一致する | Lean | A4 | `CombinesModels.modelCountMatches` |
 
 ### モデルの保存・読み込み
 
@@ -639,25 +639,25 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの保存と読み込み（関数の名前、引数（保存先のパス）、渡されたモデル、呼ばれた時点、読み込んだファイル、返したモデル）の値は、OS レベルで観測される | 公理 | A1 | `SavesAndLoadsModel.observed` |
 | 〃 | 実験のプロセスの保存と読み込み（関数の名前、引数（保存先のパス）、渡されたモデル、呼ばれた時点、読み込んだファイル、返したモデル）の値は、artifact に記録される | 公理 | A2 | `SavesAndLoadsModel.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `SavesAndLoadsModel.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `SavesAndLoadsModel.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F の保存のどの呼び出しでも、宣言した引数（保存先のパス）のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `SavesAndLoadsModel.functionMatches` |
-| 入力と出力の条件 | 宣言した保存先のパスは、モデル M を受け取った関数 F の保存の呼び出しが書き込んだファイルの場所のどれかと一致する | Lean | 一致 | `SavesAndLoadsModel.saveMaps` |
-| 〃 | モデル M′ は、宣言した保存先のパスのファイルを読んだ関数 F の読み込みの呼び出しの戻り値のどれかと一致する | Lean | 一致 | `SavesAndLoadsModel.loadMaps` |
-| 〃 | 宣言したパスへのどの保存とどの読み込みでも、Lean に渡された、読み込んだファイルのチェックサムは、保存したファイルのチェックサムと一致する | Lean | 一致 | `SavesAndLoadsModel.savedFileLoaded` |
-| チェリーピックの条件 | Lean に渡された、保存の呼び出しの時点の数は、保存の呼び出しの数と一致する | Lean | 一致 | `SavesAndLoadsModel.saveEpochCountMatches` |
-| 〃 | どの保存の呼び出しでも、Lean に渡された時点は、宣言したエポック数と一致する | Lean | 一致 | `SavesAndLoadsModel.saveEpochMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F の保存のどの呼び出しでも、宣言した引数（保存先のパス）のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `SavesAndLoadsModel.functionMatches` |
+| 入力と出力の条件 | 宣言した保存先のパスは、モデル M を受け取った関数 F の保存の呼び出しが書き込んだファイルの場所のどれかと一致する | Lean | A4 | `SavesAndLoadsModel.saveMaps` |
+| 〃 | モデル M′ は、宣言した保存先のパスのファイルを読んだ関数 F の読み込みの呼び出しの戻り値のどれかと一致する | Lean | A4 | `SavesAndLoadsModel.loadMaps` |
+| 〃 | 宣言したパスへのどの保存とどの読み込みでも、Lean に渡された、読み込んだファイルのチェックサムは、保存したファイルのチェックサムと一致する | Lean | A4 | `SavesAndLoadsModel.savedFileLoaded` |
+| チェリーピックの条件 | Lean に渡された、保存の呼び出しの時点の数は、保存の呼び出しの数と一致する | Lean | A4 | `SavesAndLoadsModel.saveEpochCountMatches` |
+| 〃 | どの保存の呼び出しでも、Lean に渡された時点は、宣言したエポック数と一致する | Lean | A4 | `SavesAndLoadsModel.saveEpochMatches` |
 
 ## 推論
 
@@ -677,27 +677,27 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの推論（関数の名前、引数（設定値）、渡されたモデル、推論の後のモデル、推論のモード、渡されたデータ、返した予測値、渡されたシード、使われた乱数生成器の名前）の値は、OS レベルで観測される | 公理 | A1 | `Infers.observed` |
 | 〃 | 実験のプロセスの推論（関数の名前、引数（設定値）、渡されたモデル、推論の後のモデル、推論のモード、渡されたデータ、返した予測値、渡されたシード、使われた乱数生成器の名前）の値は、artifact に記録される | 公理 | A2 | `Infers.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `Infers.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `Infers.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | 一致 | `Infers.functionMatches` |
-| 入力と出力の条件 | どの i でも、予測値 Ŷᵢ は、モデル Mᵢ とデータ Dᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `Infers.callMaps` |
-| リーク防止の条件 | 関数 F のどの呼び出しでも、Lean に渡された推論の入力のデータの項目のどれも、宣言した目的変数の項目のどれとも一致しない | Lean | 一致 | `Infers.noTargetsInInput` |
-| 〃 | Lean に渡された、推論の前後のモデルの記録の数は、関数 F の呼び出しの数と一致する | Lean | 一致 | `Infers.modelStateCountMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された推論の後のモデルは、Lean に渡された推論の前のモデルと一致する | Lean | 一致 | `Infers.modelUnchanged` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された推論のモード（学習モードか、評価モードか）は、宣言したモードと一致する | Lean | 一致 | `Infers.modeMatches` |
-| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | A4 | `Infers.functionMatches` |
+| 入力と出力の条件 | どの i でも、予測値 Ŷᵢ は、モデル Mᵢ とデータ Dᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `Infers.callMaps` |
+| リーク防止の条件 | 関数 F のどの呼び出しでも、Lean に渡された推論の入力のデータの項目のどれも、宣言した目的変数の項目のどれとも一致しない | Lean | A4 | `Infers.noTargetsInInput` |
+| 〃 | Lean に渡された、推論の前後のモデルの記録の数は、関数 F の呼び出しの数と一致する | Lean | A4 | `Infers.modelStateCountMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された推論の後のモデルは、Lean に渡された推論の前のモデルと一致する | Lean | A4 | `Infers.modelUnchanged` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された推論のモード（学習モードか、評価モードか）は、宣言したモードと一致する | Lean | A4 | `Infers.modeMatches` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | A4 | `GeneratorMatches` |
 
 ### 推論サーバー
 
@@ -727,22 +727,22 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | 推論サーバーが読み込んだと答えたパスのファイル（フォルダなら中のすべてのファイル）のチェックサムの値は、artifact に記録される | 公理 | A2 | `RunsInferenceServer.loadedModelRecorded` |
 | 〃 | 推論サーバーの出力のうち、宣言した形の行（リクエストの処理の行など）の値は、プロセスの外で観測される | 公理 | A1 | `RunsInferenceServer.logObserved` |
 | 〃 | 推論サーバーの出力のうち、宣言した形の行（リクエストの処理の行など）の値は、artifact に記録される | 公理 | A2 | `RunsInferenceServer.logRecorded` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `RunsInferenceServer.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `RunsInferenceServer.passedToLean` |
-| 入力と出力の条件 | Lean に渡された、推論サーバーが読み込んだモデルのファイルのチェックサムは、ファイル Z のチェックサムと一致する | Lean | 一致 | `RunsInferenceServer.loadedModelMatches` |
-| 〃 | Lean に渡された chat template の照合の結果（ひな形のチェックサム、思考の有無、合わなかったプロンプトの数）は、それぞれ宣言した chat template と思考の有無を当てたものと一致する場合の値（宣言したチェックサム、宣言した思考の有無、0）と一致する | Lean | 一致 | `RunsInferenceServer.chatTemplateApplied` |
-| 〃 | どのレスポンスでも、Lean に渡された、推論サーバーがコンテキスト長に達して生成を打ち切ったかどうかは、false と一致する | Lean | 一致 | `RunsInferenceServer.noTruncation` |
-| 〃 | Lean に渡された、推論サーバーが処理したリクエストの数は、中継が記録したリクエストの数と一致する | Lean | 一致 | `RunsInferenceServer.processedCountMatches` |
-| 宣言一致の条件 | Lean に渡された推論サーバーのアーカイブのチェックサムは、宣言したチェックサムと一致する | Lean | 一致 | `RunsInferenceServer.archiveMatches` |
-| 〃 | Lean に渡された推論サーバーの実行の値（実行コマンド、引数）は、宣言した実行の値と一致する | Lean | 一致 | `RunsInferenceServer.commandMatches` |
-| 〃 | Lean に渡された推論サーバーの並列数は、宣言した並列数と一致する | Lean | 一致 | `RunsInferenceServer.parallelismMatches` |
+| 入力と出力の条件 | Lean に渡された、推論サーバーが読み込んだモデルのファイルのチェックサムは、ファイル Z のチェックサムと一致する | Lean | A4 | `RunsInferenceServer.loadedModelMatches` |
+| 〃 | Lean に渡された chat template の照合の結果（ひな形のチェックサム、思考の有無、合わなかったプロンプトの数）は、それぞれ宣言した chat template と思考の有無を当てたものと一致する場合の値（宣言したチェックサム、宣言した思考の有無、0）と一致する | Lean | A4 | `RunsInferenceServer.chatTemplateApplied` |
+| 〃 | どのレスポンスでも、Lean に渡された、推論サーバーがコンテキスト長に達して生成を打ち切ったかどうかは、false と一致する | Lean | A4 | `RunsInferenceServer.noTruncation` |
+| 〃 | Lean に渡された、推論サーバーが処理したリクエストの数は、中継が記録したリクエストの数と一致する | Lean | A4 | `RunsInferenceServer.processedCountMatches` |
+| 宣言一致の条件 | Lean に渡された推論サーバーのアーカイブのチェックサムは、宣言したチェックサムと一致する | Lean | A4 | `RunsInferenceServer.archiveMatches` |
+| 〃 | Lean に渡された推論サーバーの実行の値（実行コマンド、引数）は、宣言した実行の値と一致する | Lean | A4 | `RunsInferenceServer.commandMatches` |
+| 〃 | Lean に渡された推論サーバーの並列数は、宣言した並列数と一致する | Lean | A4 | `RunsInferenceServer.parallelismMatches` |
 | 〃 | Lean に渡された推論サーバーの実行中の値（スレッド数、プロセス数、GPU を使うプロセスの数）は、それぞれ Lean に渡された推論サーバーの並列数（スレッド数 × プロセス数、プロセス数、GPU の数）以下である | Lean | A4 | `RunsInferenceServer.usageWithinParallelism` |
 | 〃 | Lean に渡された推論サーバーの実行中のメモリ使用量は、Lean に渡された推論サーバーの最大メモリ使用量以下である | Lean | A4 | `RunsInferenceServer.usageWithinMaxMemory` |
 | 〃 | Lean に渡された推論サーバーの最大メモリ使用量は、宣言した上限以下である | Lean | A4 | `RunsInferenceServer.maxMemoryWithinLimit` |
-| 〃 | Lean に渡された推論サーバーのコンテキスト長は、宣言したコンテキスト長と一致する | Lean | 一致 | `RunsInferenceServer.contextLengthMatches` |
-| 〃 | Lean に渡された推論サーバーのリクエストの同時処理数は、宣言した同時処理数と一致する | Lean | 一致 | `RunsInferenceServer.concurrencyMatches` |
-| 〃 | どのリクエストでも、Lean に渡された、推論サーバーがキャッシュから使い回したトークンの数は、0 と一致する | Lean | 一致 | `RunsInferenceServer.noCachedTokens` |
+| 〃 | Lean に渡された推論サーバーのコンテキスト長は、宣言したコンテキスト長と一致する | Lean | A4 | `RunsInferenceServer.contextLengthMatches` |
+| 〃 | Lean に渡された推論サーバーのリクエストの同時処理数は、宣言した同時処理数と一致する | Lean | A4 | `RunsInferenceServer.concurrencyMatches` |
+| 〃 | どのリクエストでも、Lean に渡された、推論サーバーがキャッシュから使い回したトークンの数は、0 と一致する | Lean | A4 | `RunsInferenceServer.noCachedTokens` |
 
 ### プロンプトの作成
 
@@ -760,28 +760,28 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスのプロンプトの作成（読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、OS レベルで観測される | 公理 | A1 | `CreatesPrompts.observed` |
 | 〃 | 実験のプロセスのプロンプトの作成（読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される | 公理 | A2 | `CreatesPrompts.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `CreatesPrompts.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `CreatesPrompts.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | Lean に渡されたプロンプトの書き込みの関数の並びは、宣言した関数の並びと一致する | Lean | 一致 | `CreatesPrompts.promptWritersMatch` |
-| 〃 | （数を宣言した場合）どの関数でも、Lean に渡されたプロンプトの書き込みのファイルの数は、宣言した数と一致する | Lean | 一致 | `CreatesPrompts.promptWriteCountsMatch` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | Lean に渡されたプロンプトの書き込みの関数の並びは、宣言した関数の並びと一致する | Lean | A4 | `CreatesPrompts.promptWritersMatch` |
+| 〃 | （数を宣言した場合）どの関数でも、Lean に渡されたプロンプトの書き込みのファイルの数は、宣言した数と一致する | Lean | A4 | `CreatesPrompts.promptWriteCountsMatch` |
 | 〃 | （上限を宣言した場合）どの関数でも、Lean に渡されたプロンプトの書き込みのファイルの数は、宣言した上限以下である | Lean | A4 | `CreatesPrompts.promptWriteCountsWithinLimit` |
-| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | 一致 | `CallsInSeries` |
+| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | A4 | `CallsInSeries` |
 | 〃 | （上限を宣言した場合）どの系列でも、Lean に渡された関数 F の呼び出しの数は、宣言した上限以下である | Lean | A4 | `CallsWithinSeriesLimit` |
-| 入力と出力の条件 | どの i でも、プロンプト Pᵢ は、データ Dᵢ を読んだ関数 F の呼び出しが書き込んだプロンプトのどれかと一致する | Lean | 一致 | `CreatesPrompts.callsMap` |
-| 〃 | どの i でも、プロンプト Pᵢ を書いた関数 F のどれかの呼び出しで、データ Wᵢ のどれも、Lean に渡された、渡されたもののどれかと一致する | Lean | 一致 | `CreatesPrompts.requiredDataPassed` |
-| 〃 | どの i でも、プロンプト Pᵢ を書いた関数 F のどの呼び出しでも、Lean に渡された、渡されたもののうち W に入るもののどれも、Wᵢ のどれかと一致する | Lean | 一致 | `CreatesPrompts.onlyOwnRequiredData` |
-| 〃 | （ひな形を使う場合）Lean に渡された、ひな形の照合の結果（データとプロンプトの組、合わなかった組）は、宣言したプロンプトのひな形に、どの i でもデータ Dᵢ を埋め込んだものがプロンプト Pᵢ である場合の値（D と P の組、空）と一致する | Lean | 一致 | `CreatesPrompts.templateApplied` |
+| 入力と出力の条件 | どの i でも、プロンプト Pᵢ は、データ Dᵢ を読んだ関数 F の呼び出しが書き込んだプロンプトのどれかと一致する | Lean | A4 | `CreatesPrompts.callsMap` |
+| 〃 | どの i でも、プロンプト Pᵢ を書いた関数 F のどれかの呼び出しで、データ Wᵢ のどれも、Lean に渡された、渡されたもののどれかと一致する | Lean | A4 | `CreatesPrompts.requiredDataPassed` |
+| 〃 | どの i でも、プロンプト Pᵢ を書いた関数 F のどの呼び出しでも、Lean に渡された、渡されたもののうち W に入るもののどれも、Wᵢ のどれかと一致する | Lean | A4 | `CreatesPrompts.onlyOwnRequiredData` |
+| 〃 | （ひな形を使う場合）Lean に渡された、ひな形の照合の結果（データとプロンプトの組、合わなかった組）は、宣言したプロンプトのひな形に、どの i でもデータ Dᵢ を埋め込んだものがプロンプト Pᵢ である場合の値（D と P の組、空）と一致する | Lean | A4 | `CreatesPrompts.templateApplied` |
 
 ### LLM の呼び出し
 
@@ -802,42 +802,42 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | 実験のプロセスの LLM の呼び出し（読み書きした関数、読み書きしたファイル、接続先、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される | 公理 | A2 | `CallsLlm.recorded` |
 | 〃 | 実験のプロセスの通信（送り先、リクエスト、レスポンス）の値は、プロセスの外の中継で観測される | 公理 | A1 | `CallsLlm.exchangesObserved` |
 | 〃 | 実験のプロセスの通信（送り先、リクエスト、レスポンス）の値は、artifact に記録される | 公理 | A2 | `CallsLlm.exchangesRecorded` |
-| 〃 | Lean に渡された実験のプロセスの接続先は、宣言した接続先（中継）と一致する | Lean | 一致 | `CallsLlm.connectionsOnlyRelay` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | Lean に渡された実験のプロセスの接続先は、宣言した接続先（中継）と一致する | Lean | A4 | `CallsLlm.connectionsOnlyRelay` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `CallsLlm.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `CallsLlm.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | Lean に渡されたレスポンスの書き込みの関数の並びは、宣言した関数の並びと一致する | Lean | 一致 | `CallsLlm.responseWritersMatch` |
-| 〃 | （数を宣言した場合）どの関数でも、Lean に渡されたレスポンスの書き込みのファイルの数は、宣言した数と一致する | Lean | 一致 | `CallsLlm.responseWriteCountsMatch` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | Lean に渡されたレスポンスの書き込みの関数の並びは、宣言した関数の並びと一致する | Lean | A4 | `CallsLlm.responseWritersMatch` |
+| 〃 | （数を宣言した場合）どの関数でも、Lean に渡されたレスポンスの書き込みのファイルの数は、宣言した数と一致する | Lean | A4 | `CallsLlm.responseWriteCountsMatch` |
 | 〃 | （上限を宣言した場合）どの関数でも、Lean に渡されたレスポンスの書き込みのファイルの数は、宣言した上限以下である | Lean | A4 | `CallsLlm.responseWriteCountsWithinLimit` |
-| 〃 | どのリクエストでも、Lean に渡されたリクエストの送り先と設定（モデルの名前、出力の上限）は、宣言した送り先と設定と一致する | Lean | 一致 | `CallsLlm.requestsMatch` |
-| 〃 | Lean に渡されたプロンプトの読み込みの関数の並びは、宣言した関数の並びと一致する | Lean | 一致 | `CallsLlm.promptReadersMatch` |
-| 〃 | （数を宣言した場合）どの関数でも、Lean に渡されたプロンプトの読み込みのファイルの数は、宣言した数と一致する | Lean | 一致 | `CallsLlm.promptReadCountsMatch` |
+| 〃 | どのリクエストでも、Lean に渡されたリクエストの送り先と設定（モデルの名前、出力の上限）は、宣言した送り先と設定と一致する | Lean | A4 | `CallsLlm.requestsMatch` |
+| 〃 | Lean に渡されたプロンプトの読み込みの関数の並びは、宣言した関数の並びと一致する | Lean | A4 | `CallsLlm.promptReadersMatch` |
+| 〃 | （数を宣言した場合）どの関数でも、Lean に渡されたプロンプトの読み込みのファイルの数は、宣言した数と一致する | Lean | A4 | `CallsLlm.promptReadCountsMatch` |
 | 〃 | （上限を宣言した場合）どの関数でも、Lean に渡されたプロンプトの読み込みのファイルの数は、宣言した上限以下である | Lean | A4 | `CallsLlm.promptReadCountsWithinLimit` |
-| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | 一致 | `CallsInSeries` |
+| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | A4 | `CallsInSeries` |
 | 〃 | （上限を宣言した場合）どの系列でも、Lean に渡された関数 F の呼び出しの数は、宣言した上限以下である | Lean | A4 | `CallsWithinSeriesLimit` |
-| 入力と出力の条件 | どの値でも、Lean に渡された、関数 F のリクエストのプロンプトのうちその値と一致するものの数は、プロンプト P のうちその値と一致するものの数と一致する | Lean | 一致 | `CallsLlm.requestPromptsMatch` |
-| 〃 | どの値でも、Lean に渡された、関数 F が書き込んだレスポンスのうちその値と一致するものの数は、中継が記録したレスポンスのうちその値と一致するものの数と一致する | Lean | 一致 | `CallsLlm.writtenResponsesMatchRelay` |
-| 〃 | どの i でも、レスポンス Aᵢ は、プロンプト Pᵢ を読んだ関数 F の呼び出しが書き込んだレスポンスのどれかと一致する | Lean | 一致 | `CallsLlm.callsMap` |
-| 〃 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | 一致 | `FromEarlierInSeries` |
-| 宣言一致の条件 | 成功したどのレスポンスでも、Lean に渡されたレスポンスのモデルの名前は、宣言したモデルの名前と一致する | Lean | 一致 | `CallsLlm.modelMatches` |
-| 〃 | 成功したどのレスポンスでも、Lean に渡された推論サーバーの応答のサンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は、宣言した設定値と一致する | Lean | 一致 | `CallsLlm.samplingMatches` |
+| 入力と出力の条件 | どの値でも、Lean に渡された、関数 F のリクエストのプロンプトのうちその値と一致するものの数は、プロンプト P のうちその値と一致するものの数と一致する | Lean | A4 | `CallsLlm.requestPromptsMatch` |
+| 〃 | どの値でも、Lean に渡された、関数 F が書き込んだレスポンスのうちその値と一致するものの数は、中継が記録したレスポンスのうちその値と一致するものの数と一致する | Lean | A4 | `CallsLlm.writtenResponsesMatchRelay` |
+| 〃 | どの i でも、レスポンス Aᵢ は、プロンプト Pᵢ を読んだ関数 F の呼び出しが書き込んだレスポンスのどれかと一致する | Lean | A4 | `CallsLlm.callsMap` |
+| 〃 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | A4 | `FromEarlierInSeries` |
+| 宣言一致の条件 | 成功したどのレスポンスでも、Lean に渡されたレスポンスのモデルの名前は、宣言したモデルの名前と一致する | Lean | A4 | `CallsLlm.modelMatches` |
+| 〃 | 成功したどのレスポンスでも、Lean に渡された推論サーバーの応答のサンプリングの設定値（温度、top-k、top-p、min-p、繰り返しのペナルティ、サンプラーの並び）は、宣言した設定値と一致する | Lean | A4 | `CallsLlm.samplingMatches` |
 | 〃 | Lean に渡された、検証機構が起動した推論サーバーの場所の長さは、1 以上である | Lean | A4 | `CallsLlm.serverStarted` |
-| 〃 | どのリクエストでも、Lean に渡された、送り先が検証機構が起動した推論サーバーの場所から始まるかどうかは、true と一致する | Lean | 一致 | `CallsLlm.sentToStartedServer` |
-| リーク防止の条件 | どのリクエストでも、Lean に渡された、プロンプトにある正解のデータ（正解だけにある行）の行の数は、0 と一致する | Lean | 一致 | `CallsLlm.noAnswerInPrompts` |
-| チェリーピックの条件 | （数を宣言した場合）Lean に渡された呼び出しの数は、失敗した呼び出しも含めて、宣言した数と一致する | Lean | 一致 | `CallsLlm.requestCountMatches` |
+| 〃 | どのリクエストでも、Lean に渡された、送り先が検証機構が起動した推論サーバーの場所から始まるかどうかは、true と一致する | Lean | A4 | `CallsLlm.sentToStartedServer` |
+| リーク防止の条件 | どのリクエストでも、Lean に渡された、プロンプトにある正解のデータ（正解だけにある行）の行の数は、0 と一致する | Lean | A4 | `CallsLlm.noAnswerInPrompts` |
+| チェリーピックの条件 | （数を宣言した場合）Lean に渡された呼び出しの数は、失敗した呼び出しも含めて、宣言した数と一致する | Lean | A4 | `CallsLlm.requestCountMatches` |
 | 〃 | （上限を宣言した場合）Lean に渡された呼び出しの数は、失敗した呼び出しも含めて、宣言した上限以下である | Lean | A4 | `CallsLlm.requestCountWithinLimit` |
-| 乱数の条件 | 成功したどのレスポンスでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `CallsLlm.seedMatches` |
-| 〃 | 成功したどのレスポンスでも、Lean に渡された、推論サーバーが返した版は、宣言した版と一致する | Lean | 一致 | `CallsLlm.serverVersionMatches` |
+| 乱数の条件 | 成功したどのレスポンスでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `CallsLlm.seedMatches` |
+| 〃 | 成功したどのレスポンスでも、Lean に渡された、推論サーバーが返した版は、宣言した版と一致する | Lean | A4 | `CallsLlm.serverVersionMatches` |
 
 ### LLM の出力
 
@@ -854,32 +854,32 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの取り出し（関数の名前、引数、読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、OS レベルで観測される | 公理 | A1 | `ExtractsOutputs.observed` |
 | 〃 | 実験のプロセスの取り出し（関数の名前、引数、読み書きした関数、読み書きしたファイル、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される | 公理 | A2 | `ExtractsOutputs.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `ExtractsOutputs.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `ExtractsOutputs.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | Lean に渡された出力の書き込みの関数の並びは、宣言した関数の並びと一致する | Lean | 一致 | `ExtractsOutputs.outputWritersMatch` |
-| 〃 | （数を宣言した場合）どの関数でも、Lean に渡された出力の書き込みのファイルの数は、宣言した数と一致する | Lean | 一致 | `ExtractsOutputs.outputWriteCountsMatch` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | Lean に渡された出力の書き込みの関数の並びは、宣言した関数の並びと一致する | Lean | A4 | `ExtractsOutputs.outputWritersMatch` |
+| 〃 | （数を宣言した場合）どの関数でも、Lean に渡された出力の書き込みのファイルの数は、宣言した数と一致する | Lean | A4 | `ExtractsOutputs.outputWriteCountsMatch` |
 | 〃 | （上限を宣言した場合）どの関数でも、Lean に渡された出力の書き込みのファイルの数は、宣言した上限以下である | Lean | A4 | `ExtractsOutputs.outputWriteCountsWithinLimit` |
-| 〃 | Lean に渡されたレスポンスの読み込みの関数の並びは、宣言した関数の並びと一致する | Lean | 一致 | `ExtractsOutputs.responseReadersMatch` |
-| 〃 | （数を宣言した場合）どの関数でも、Lean に渡されたレスポンスの読み込みのファイルの数は、宣言した数と一致する | Lean | 一致 | `ExtractsOutputs.responseReadCountsMatch` |
+| 〃 | Lean に渡されたレスポンスの読み込みの関数の並びは、宣言した関数の並びと一致する | Lean | A4 | `ExtractsOutputs.responseReadersMatch` |
+| 〃 | （数を宣言した場合）どの関数でも、Lean に渡されたレスポンスの読み込みのファイルの数は、宣言した数と一致する | Lean | A4 | `ExtractsOutputs.responseReadCountsMatch` |
 | 〃 | （上限を宣言した場合）どの関数でも、Lean に渡されたレスポンスの読み込みのファイルの数は、宣言した上限以下である | Lean | A4 | `ExtractsOutputs.responseReadCountsWithinLimit` |
-| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | 一致 | `CallsInSeries` |
+| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | A4 | `CallsInSeries` |
 | 〃 | （上限を宣言した場合）どの系列でも、Lean に渡された関数 F の呼び出しの数は、宣言した上限以下である | Lean | A4 | `CallsWithinSeriesLimit` |
-| 入力と出力の条件 | どの i でも、出力 Oᵢ は、レスポンス Aᵢ を読んだ関数 F の呼び出しが書き込んだ出力のどれかと一致する | Lean | 一致 | `ExtractsOutputs.callsMap` |
-| 〃 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | 一致 | `FromEarlierInSeries` |
-| 〃 | Lean に渡された、関数 F の取り出しの出力は、出力 O と一致する | Lean | 一致 | `ExtractsOutputs.outputsMatch` |
-| 〃 | 出力 O のどの値も、Lean に渡された、関数 F に渡されたものの文だけから成る出力（空の出力を含む）のどれかと一致する | Lean | 一致 | `ExtractsOutputs.fromInputs` |
-| チェリーピックの条件 | （数を宣言した場合）Lean に渡された取り出しの出力の数は、取り出せなかったものも含めて、宣言した数と一致する | Lean | 一致 | `ExtractsOutputs.outputCountMatches` |
+| 入力と出力の条件 | どの i でも、出力 Oᵢ は、レスポンス Aᵢ を読んだ関数 F の呼び出しが書き込んだ出力のどれかと一致する | Lean | A4 | `ExtractsOutputs.callsMap` |
+| 〃 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | A4 | `FromEarlierInSeries` |
+| 〃 | Lean に渡された、関数 F の取り出しの出力は、出力 O と一致する | Lean | A4 | `ExtractsOutputs.outputsMatch` |
+| 〃 | 出力 O のどの値も、Lean に渡された、関数 F に渡されたものの文だけから成る出力（空の出力を含む）のどれかと一致する | Lean | A4 | `ExtractsOutputs.fromInputs` |
+| チェリーピックの条件 | （数を宣言した場合）Lean に渡された取り出しの出力の数は、取り出せなかったものも含めて、宣言した数と一致する | Lean | A4 | `ExtractsOutputs.outputCountMatches` |
 | 〃 | （上限を宣言した場合）Lean に渡された取り出しの出力の数は、取り出せなかったものも含めて、宣言した上限以下である | Lean | A4 | `ExtractsOutputs.outputCountWithinLimit` |
 
 ### 出力の後処理
@@ -898,29 +898,29 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの後処理（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、OS レベルで観測される | 公理 | A1 | `Postprocesses.observed` |
 | 〃 | 実験のプロセスの後処理（関数の名前、引数、渡された出力、渡されたデータ、返した出力、渡されたシード、使われた乱数生成器の名前、呼び出しのプロセスと順番、プロセスの親子と起動・終了の順番）の値は、artifact に記録される | 公理 | A2 | `Postprocesses.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `Postprocesses.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `Postprocesses.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | （数を宣言した場合）Lean に渡された後処理の呼び出しの数は、宣言した数と一致する | Lean | 一致 | `Postprocesses.callCountMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | （数を宣言した場合）Lean に渡された後処理の呼び出しの数は、宣言した数と一致する | Lean | A4 | `Postprocesses.callCountMatches` |
 | 〃 | （上限を宣言した場合）Lean に渡された後処理の呼び出しの数は、宣言した上限以下である | Lean | A4 | `Postprocesses.callCountWithinLimit` |
-| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | 一致 | `CallsInSeries` |
+| 〃 | 関数 F のどの呼び出しも、系列を合わせた呼び出しのどれかと一致する | Lean | A4 | `CallsInSeries` |
 | 〃 | （上限を宣言した場合）どの系列でも、Lean に渡された関数 F の呼び出しの数は、宣言した上限以下である | Lean | A4 | `CallsWithinSeriesLimit` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | 一致 | `Postprocesses.functionMatches` |
-| 入力と出力の条件 | どの i でも、出力 Oᵢ は、出力 Ŷᵢ とデータ Dᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `Postprocesses.callMaps` |
-| 〃 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | 一致 | `FromEarlierInSeries` |
-| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つの出力 Ŷᵢ とデータ Dᵢ で、Lean に渡された、渡されたもののどれも、Ŷᵢ と Dᵢ を合わせたもののどれかと一致する | Lean | 一致 | `Postprocesses.onlyOutputs` |
-| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | 一致 | `SeedMatches` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | 一致 | `GeneratorMatches` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数のどれも、Lean に渡された引数のどれかと一致する | Lean | A4 | `Postprocesses.functionMatches` |
+| 入力と出力の条件 | どの i でも、出力 Oᵢ は、出力 Ŷᵢ とデータ Dᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `Postprocesses.callMaps` |
+| 〃 | どの系列でも、関数 F のどの呼び出しでも、渡された X のどの値も、同じ系列でそれより前に始まった呼び出しが返したか書いたもののどれかと一致する | Lean | A4 | `FromEarlierInSeries` |
+| リーク防止の条件 | 関数 F のどの呼び出しでも、どれか 1 つの出力 Ŷᵢ とデータ Dᵢ で、Lean に渡された、渡されたもののどれも、Ŷᵢ と Dᵢ を合わせたもののどれかと一致する | Lean | A4 | `Postprocesses.onlyOutputs` |
+| 乱数の条件 | 関数 F のどの呼び出しでも、Lean に渡されたシードは、宣言したシードと一致する | Lean | A4 | `SeedMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された乱数生成器（ライブラリの生成器の名前）は、宣言した乱数生成器と一致する | Lean | A4 | `GeneratorMatches` |
 
 ## 評価
 
@@ -940,27 +940,27 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの評価指標（関数の名前、引数（設定値）、渡された予測値、渡された目的変数、返した値、読み書きした関数、読み書きしたファイル）の値は、OS レベルで観測される | 公理 | A1 | `ComputesMetric.observed` |
 | 〃 | 実験のプロセスの評価指標（関数の名前、引数（設定値）、渡された予測値、渡された目的変数、返した値、読み書きした関数、読み書きしたファイル）の値は、artifact に記録される | 公理 | A2 | `ComputesMetric.recorded` |
-| 〃 | artifact の宣言した出力の名前の値の並びは、評価指標の関数が返した値 V の並びと一致する | GitHub | 一致 | `ComputesMetric.valuesOutput` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | artifact の宣言した出力の名前の値の並びは、評価指標の関数が返した値 V の並びと一致する | GitHub | A4 | `ComputesMetric.valuesOutput` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `ComputesMetric.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `ComputesMetric.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | 一致 | `ComputesMetric.functionMatches` |
-| 入力と出力の条件 | どの i でも、値 Vᵢ は、予測値 Ŷᵢ と正解 Yᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `ComputesMetric.callsMap` |
-| 〃 | どの i でも、正解 Yᵢ は、予測値 Ŷᵢ を受け取った関数 F の呼び出しの入力のどれかと一致する | Lean | 一致 | `ComputesMetric.rowsAligned` |
-| チェリーピックの条件 | Lean に渡された artifact の失敗の印の数は、値 V の数と一致する | Lean | 一致 | `ComputesMetric.flagCountMatches` |
-| 〃 | 評価指標を計算できなかったどの出力でも、値 Vᵢ は、宣言した値と一致する | Lean | 一致 | `ComputesMetric.failedValueMatches` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | A4 | `ComputesMetric.functionMatches` |
+| 入力と出力の条件 | どの i でも、値 Vᵢ は、予測値 Ŷᵢ と正解 Yᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `ComputesMetric.callsMap` |
+| 〃 | どの i でも、正解 Yᵢ は、予測値 Ŷᵢ を受け取った関数 F の呼び出しの入力のどれかと一致する | Lean | A4 | `ComputesMetric.rowsAligned` |
+| チェリーピックの条件 | Lean に渡された artifact の失敗の印の数は、値 V の数と一致する | Lean | A4 | `ComputesMetric.flagCountMatches` |
+| 〃 | 評価指標を計算できなかったどの出力でも、値 Vᵢ は、宣言した値と一致する | Lean | A4 | `ComputesMetric.failedValueMatches` |
 | 〃 | 予測値 Ŷ のうち、空のものの数は、Lean に渡された、評価指標を計算できなかった出力の数以下である | Lean | A4 | `ComputesMetric.emptyPredictionsFailed` |
-| artifact への記録条件 | Lean に渡された実験の出力の書き込みの関数は、宣言した関数と一致する | Lean | 一致 | `ComputesMetric.outputWritersMatch` |
+| artifact への記録条件 | Lean に渡された実験の出力の書き込みの関数は、宣言した関数と一致する | Lean | A4 | `ComputesMetric.outputWritersMatch` |
 
 ### 集計
 
@@ -977,27 +977,27 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの集計（関数の名前、引数（設定値）、渡された値、返した値、読み書きした関数、読み書きしたファイル）の値は、OS レベルで観測される | 公理 | A1 | `Aggregates.observed` |
 | 〃 | 実験のプロセスの集計（関数の名前、引数（設定値）、渡された値、返した値、読み書きした関数、読み書きしたファイル）の値は、artifact に記録される | 公理 | A2 | `Aggregates.recorded` |
-| 〃 | artifact の宣言した出力の名前の値は、集計の関数が返した値 G₁, …, Gₙ の並びと一致する | GitHub | 一致 | `Aggregates.valueOutput` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | artifact の宣言した出力の名前の値は、集計の関数が返した値 G₁, …, Gₙ の並びと一致する | GitHub | A4 | `Aggregates.valueOutput` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `Aggregates.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `Aggregates.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | 一致 | `Aggregates.functionMatches` |
-| 〃 | どの i でも、Lean に渡された入力の値 Vᵢ と集計の出力の値 Gᵢ が数かどうかは、どちらも true と一致する | Lean | 一致 | `Aggregates.valuesAreNumbers` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | A4 | `Aggregates.functionMatches` |
+| 〃 | どの i でも、Lean に渡された入力の値 Vᵢ と集計の出力の値 Gᵢ が数かどうかは、どちらも true と一致する | Lean | A4 | `Aggregates.valuesAreNumbers` |
 | 〃 | どの i でも、Lean に渡された集計の出力の値 Gᵢ と、入力の値 Vᵢ から宣言した方法で計算した値との差は、宣言した幅以下である | Lean | A4 | `Aggregates.computedAsDeclared` |
-| 入力と出力の条件 | どの i でも、集計値 Gᵢ は、値の集まり Vᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `Aggregates.callMaps` |
-| チェリーピックの条件 | Lean に渡された、評価指標の値がそのまま集計に渡された本番の run の数は、失敗したものも含めて、Lean に渡された本番の run の数と一致する | GitHub、Agentのログを検証する | 一致 | `Aggregates.runValuesPassed` |
-| 〃 | Lean に渡された本番の run の数は、失敗した run も含めて、宣言した数と一致する | Lean | 一致 | `Aggregates.runCountMatches` |
-| artifact への記録条件 | Lean に渡された実験の出力の書き込みの関数は、宣言した関数と一致する | Lean | 一致 | `Aggregates.outputWritersMatch` |
+| 入力と出力の条件 | どの i でも、集計値 Gᵢ は、値の集まり Vᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `Aggregates.callMaps` |
+| チェリーピックの条件 | Lean に渡された、評価指標の値がそのまま集計に渡された本番の run の数は、失敗したものも含めて、Lean に渡された本番の run の数と一致する | GitHub、Agentのログを検証する | A4 | `Aggregates.runValuesPassed` |
+| 〃 | Lean に渡された本番の run の数は、失敗した run も含めて、宣言した数と一致する | Lean | A4 | `Aggregates.runCountMatches` |
+| artifact への記録条件 | Lean に渡された実験の出力の書き込みの関数は、宣言した関数と一致する | Lean | A4 | `Aggregates.outputWritersMatch` |
 
 ### 統計的評価
 
@@ -1014,23 +1014,23 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
 | artifact への記録条件 | 実験のプロセスの統計的評価（関数の名前、引数（設定値）、渡された値、返した値）の値は、OS レベルで観測される | 公理 | A1 | `EvaluatesStatistically.observed` |
 | 〃 | 実験のプロセスの統計的評価（関数の名前、引数（設定値）、渡された値、返した値）の値は、artifact に記録される | 公理 | A2 | `EvaluatesStatistically.recorded` |
-| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | 一致 | `ArgumentsRead` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| 〃 | 関数 F のどの呼び出しでも、Lean に渡された、引数が読めたかどうかは、true と一致する | Lean | A4 | `ArgumentsRead` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `EvaluatesStatistically.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `EvaluatesStatistically.passedToLean` |
-| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | 一致 | `Specification.complete` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.codeAtLocation` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.typesCorrespond` |
-| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.rangesMatch` |
-| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.configurationInCode` |
-| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.callsInConfiguration` |
-| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.failuresReported` |
-| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | 一致 | `Specification.sideEffectsDeclared` |
-| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `Specification.judgedPass` |
-| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | 一致 | `EvaluatesStatistically.functionMatches` |
-| 入力と出力の条件 | どの i でも、結果 Bᵢ は、値の集まり Vᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | 一致 | `EvaluatesStatistically.callMaps` |
-| チェリーピックの条件 | Lean に渡された、評価指標の値がそのまま統計的評価に渡された本番の run の数は、失敗したものも含めて、Lean に渡された本番の run の数と一致する | GitHub、Agentのログを検証する | 一致 | `EvaluatesStatistically.runValuesPassed` |
-| 〃 | （複数の候補から選んだ後に検定する場合）Lean に渡された、selective inference 検証器の「選択を条件付けて補正している」の判定は、true と一致する | selective inference 検証器 | 一致 | `EvaluatesStatistically.selectionCorrected` |
+| コードの条件 | Lean に渡された、この工程の仕様 S の検査の結果（ビルドの成否、ライブラリの外で定義した宣言の集まり、ライブラリに無い名前の集まり）は、構成、インターフェース、振る舞いをすべて定義している場合の値（成功、空、空）と一致する | Lean | A4 | `Specification.complete` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「仕様 S の振る舞いで指定した場所（ファイル、関数）に、この工程の実験コードがある」の判定は、true と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.codeAtLocation` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の型注釈は、型の対応表で、仕様 S の型と対応する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.typesCorrespond` |
+| 〃 | Lean に渡された、形式化の忠実性検証の「この工程の実験コードの入力と出力の値の範囲は、仕様 S の範囲と一致する」の判定は、pass と一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.rangesMatch` |
+| 〃 | Lean に渡された、仕様 S の構成で指定したもの（ライブラリ、部品、層の並び、設定値）のうち、この工程の実験コードに無いものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.configurationInCode` |
+| 〃 | Lean に渡された、この工程の実験コードが呼ぶものと読む環境変数のうち、仕様 S の構成に無いものの集まりは、空の集まりと一致する（値を変えない組み込みの関数など、共通の一覧にあるものを除く） | 形式化の忠実性検証（機械的検証） | A4 | `Specification.callsInConfiguration` |
+| 〃 | Lean に渡された、この工程の実験コードの失敗のうち、例外として投げず、例外の値（種類とメッセージ）を出力に入れて返してもいないものの集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.failuresReported` |
+| 〃 | Lean に渡された、この工程の実験コードの副作用のうち、宣言した経路に無いもの（グローバル変数と環境変数の書き換えを含む）の集まりは、空の集まりと一致する | 形式化の忠実性検証（機械的検証） | A4 | `Specification.sideEffectsDeclared` |
+| 〃 | Lean に渡された、LLM as a judge の「この工程の実験コードのうち、機械検証（型、値の範囲、構成、振る舞い）が見ていない部分に、仕様 S に書かれていないデータ固有の分岐、データリーク、評価結果による選択は無く、ほかにも仕様 S に反する所は無い」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `Specification.judgedPass` |
+| 〃 | 関数 F のどの呼び出しでも、宣言した引数（設定値）のどれも、Lean に渡された引数（設定値）のどれかと一致する | Lean | A4 | `EvaluatesStatistically.functionMatches` |
+| 入力と出力の条件 | どの i でも、結果 Bᵢ は、値の集まり Vᵢ を受け取った関数 F の呼び出しの戻り値のどれかと一致する | Lean | A4 | `EvaluatesStatistically.callMaps` |
+| チェリーピックの条件 | Lean に渡された、評価指標の値がそのまま統計的評価に渡された本番の run の数は、失敗したものも含めて、Lean に渡された本番の run の数と一致する | GitHub、Agentのログを検証する | A4 | `EvaluatesStatistically.runValuesPassed` |
+| 〃 | （複数の候補から選んだ後に検定する場合）Lean に渡された、selective inference 検証器の「選択を条件付けて補正している」の判定は、true と一致する | selective inference 検証器 | A4 | `EvaluatesStatistically.selectionCorrected` |
 
 ## 文献
 
@@ -1049,15 +1049,15 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 〃 | 検索の MCP ツールが受けた値と返した値（MCP ツールの名前、検索の語、返した文献）は、GitHub の agent のログに記録される | 公理 | A2 | `RetrievesLiterature.searchRecorded` |
 | 〃 | 実験の前に取得した文献のファイル（識別子と版、ファイルのチェックサム）の値は、プロセスの外で観測される | 公理 | A1 | `RetrievesLiterature.observed` |
 | 〃 | 実験の前に取得した文献のファイル（識別子と版、ファイルのチェックサム）の値は、artifact に記録される | 公理 | A2 | `RetrievesLiterature.recorded` |
-| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | 一致 | `DigestMatches` |
+| artifact からの読み取り条件 | 取得した artifact の digest は、GitHub が記録した digest と一致する | GitHub | A4 | `DigestMatches` |
 | 〃 | 記録された値は、AIRAS のパーサーで観測される | 公理 | A1 | `RetrievesLiterature.readByParser` |
 | 〃 | 記録された値は、機械的に Lean に渡される | 公理 | A3 | `RetrievesLiterature.passedToLean` |
-| 宣言一致の条件 | 宣言した識別子と版は、Lean に渡された識別子と版のどれかと一致する | Lean | 一致 | `RetrievesLiterature.sourceMatches` |
-| 〃 | 宣言した文献のどのダウンロードでも、Lean に渡された文献のファイルのチェックサムは、宣言したチェックサムと一致する | Lean | 一致 | `RetrievesLiterature.checksumMatches` |
-| チェリーピックの条件 | Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する | Agentのログを検証する（ログの改変の検知） | 一致 | `RetrievesLiterature.logIntact` |
-| 〃 | （利用者が文献を渡していない場合）宣言した、使う文献は、Lean に渡された、agent のログにある検索の MCP ツールの結果のどれかと一致する | Agentのログを検証する（検索の結果との照合） | 一致 | `RetrievesLiterature.inSearchResults` |
-| 〃 | Lean に渡された、agent が検索の MCP ツールを通さずに文献を取得した回数は、0 と一致する | Agentのログを検証する（ブラックリストとの照合、ログの改変の検知） | 一致 | `RetrievesLiterature.noRetrievalOutsideSearch` |
-| 〃 | （利用者が文献を渡した場合）宣言した、使う文献（識別子と版）は、Lean に渡された、agent のログにある利用者の発言の URL のどれかと一致する | Agentのログを検証する（利用者の発言との照合） | 一致 | `RetrievesLiterature.userGiven` |
+| 宣言一致の条件 | 宣言した識別子と版は、Lean に渡された識別子と版のどれかと一致する | Lean | A4 | `RetrievesLiterature.sourceMatches` |
+| 〃 | 宣言した文献のどのダウンロードでも、Lean に渡された文献のファイルのチェックサムは、宣言したチェックサムと一致する | Lean | A4 | `RetrievesLiterature.checksumMatches` |
+| チェリーピックの条件 | Lean に渡された、ログの改変の検知の数は、どれも 0 と一致する | Agentのログを検証する（ログの改変の検知） | A4 | `RetrievesLiterature.logIntact` |
+| 〃 | （利用者が文献を渡していない場合）宣言した、使う文献は、Lean に渡された、agent のログにある検索の MCP ツールの結果のどれかと一致する | Agentのログを検証する（検索の結果との照合） | A4 | `RetrievesLiterature.inSearchResults` |
+| 〃 | Lean に渡された、agent が検索の MCP ツールを通さずに文献を取得した回数は、0 と一致する | Agentのログを検証する（ブラックリストとの照合、ログの改変の検知） | A4 | `RetrievesLiterature.noRetrievalOutsideSearch` |
+| 〃 | （利用者が文献を渡した場合）宣言した、使う文献（識別子と版）は、Lean に渡された、agent のログにある利用者の発言の URL のどれかと一致する | Agentのログを検証する（利用者の発言との照合） | A4 | `RetrievesLiterature.userGiven` |
 
 ### 文献の参照
 
@@ -1071,9 +1071,9 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 条件名 | 検証するもの | 検証器 | A・B | Lean |
 |---|---|---|---|---|
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
-| 文献の条件 | 宣言した場所について Lean に渡された記載は、宣言した記載と一致する（表の欄、引用した文） | Lean | 一致 | `RefersToEntry.contentMatches` |
-| 〃 | （表の場合）Lean に渡された表の行と列の見出しは、宣言した意味（対象、指標、条件）と一致する | Lean | 一致 | `RefersToEntry.headersMatch` |
-| 〃 | （本文の文の場合）Lean に渡された、LLM as a judge の「引用した文は、宣言した意味を支えている」の判定は、pass と一致する | LLM as a judge | 一致 | `RefersToEntry.sentenceSupportsMeaning` |
+| 文献の条件 | 宣言した場所について Lean に渡された記載は、宣言した記載と一致する（表の欄、引用した文） | Lean | A4 | `RefersToEntry.contentMatches` |
+| 〃 | （表の場合）Lean に渡された表の行と列の見出しは、宣言した意味（対象、指標、条件）と一致する | Lean | A4 | `RefersToEntry.headersMatch` |
+| 〃 | （本文の文の場合）Lean に渡された、LLM as a judge の「引用した文は、宣言した意味を支えている」の判定は、pass と一致する | LLM as a judge | A4 | `RefersToEntry.sentenceSupportsMeaning` |
 | 〃 | （図の場合）図から読んだ値は、宣言した記載と一致する | なし（公理に置く） | — | `RefersToEntry.figureRead` |
 
 ### 文献の利用
@@ -1088,13 +1088,13 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 条件名 | 検証するもの | 検証器 | A・B | Lean |
 |---|---|---|---|---|
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
-| 文献の条件 | （比べる数の場合）Lean に渡された、この研究のデータ、評価器、指標のうち、文献がその数を出したときのものと違う項目の集まりは、空の集まりと一致する | Lean | 一致 | `UsesEntry.comparisonBasisMatches` |
-| 〃 | （データセット、コードの出典の場合）Lean に渡された、取得元とチェックサム（commit）のうち、文献が示すものと違う項目の集まりは、空の集まりと一致する | Lean | 一致 | `UsesEntry.sourceMatches` |
-| 〃 | （設定値の出典の場合）宣言した設定値は、文献が示す値と一致する | Lean | 一致 | `UsesEntry.settingMatches` |
-| 〃 | （指標や手法の定義の場合）Lean に渡された、LLM as a judge の「実験コードは、文献が示す定義のとおりに書かれている」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | 一致 | `UsesEntry.definitionFollowed` |
-| 〃 | （主張の根拠の場合）Lean に渡された、LLM as a judge の「引用した文は、論文の主張を支えている」の判定は、pass と一致する | LLM as a judge | 一致 | `UsesEntry.claimSupported` |
-| 〃 | （引用する研究との違いを言う場合）Lean に渡された、宣言の比較があり、この研究の宣言と引用する研究の宣言で違う項目のどれも、宣言した違いの項目のどれかと一致する | Lean | 一致 | `UsesEntry.declarationsDifferOnly` |
-| 〃 | （引用する研究との違いを言う場合）Lean に渡された、実験コードの比較があり、この研究の実験コードと引用する研究の実験コードで違う項目のどれも、宣言した違いの項目のどれかと一致する | Lean | 一致 | `UsesEntry.codeDiffersOnly` |
+| 文献の条件 | （比べる数の場合）Lean に渡された、この研究のデータ、評価器、指標のうち、文献がその数を出したときのものと違う項目の集まりは、空の集まりと一致する | Lean | A4 | `UsesEntry.comparisonBasisMatches` |
+| 〃 | （データセット、コードの出典の場合）Lean に渡された、取得元とチェックサム（commit）のうち、文献が示すものと違う項目の集まりは、空の集まりと一致する | Lean | A4 | `UsesEntry.sourceMatches` |
+| 〃 | （設定値の出典の場合）宣言した設定値は、文献が示す値と一致する | Lean | A4 | `UsesEntry.settingMatches` |
+| 〃 | （指標や手法の定義の場合）Lean に渡された、LLM as a judge の「実験コードは、文献が示す定義のとおりに書かれている」の判定は、pass と一致する | 形式化の忠実性検証（LLM as a judge） | A4 | `UsesEntry.definitionFollowed` |
+| 〃 | （主張の根拠の場合）Lean に渡された、LLM as a judge の「引用した文は、論文の主張を支えている」の判定は、pass と一致する | LLM as a judge | A4 | `UsesEntry.claimSupported` |
+| 〃 | （引用する研究との違いを言う場合）Lean に渡された、宣言の比較があり、この研究の宣言と引用する研究の宣言で違う項目のどれも、宣言した違いの項目のどれかと一致する | Lean | A4 | `UsesEntry.declarationsDifferOnly` |
+| 〃 | （引用する研究との違いを言う場合）Lean に渡された、実験コードの比較があり、この研究の実験コードと引用する研究の実験コードで違う項目のどれも、宣言した違いの項目のどれかと一致する | Lean | A4 | `UsesEntry.codeDiffersOnly` |
 
 ## 論文執筆
 
@@ -1110,13 +1110,13 @@ Lean: `AgentDidNotView record B`（B は、場所と、行ごとのハッシュ�
 | 条件名 | 検証するもの | 検証器 | A・B | Lean |
 |---|---|---|---|---|
 | commit の条件 | commit の条件（CommitCondition）が成り立つ | （CommitCondition の各行） | — | `CommitCondition` |
-| artifact への記録条件 | Lean に渡された、論文のソース、判定の結果を置いた commit、ソースがビルドした commit と同じかどうかは、それぞれ宣言した論文のソース、判定の結果の commit、true と一致する（論文の PDF は、判定の結果を置いた commit 以降で判定の結果を変えていない commit から workflow がビルドしたものである） | GitHub | 一致 | `WritesPaper.builtFromJudgedCommit` |
+| artifact への記録条件 | Lean に渡された、論文のソース、判定の結果を置いた commit、ソースがビルドした commit と同じかどうかは、それぞれ宣言した論文のソース、判定の結果の commit、true と一致する（論文の PDF は、判定の結果を置いた commit 以降で判定の結果を変えていない commit から workflow がビルドしたものである） | GitHub | A4 | `WritesPaper.builtFromJudgedCommit` |
 | 工程間の一致の条件 | Lean に渡された論文の文の数は、1 以上である | Lean | A4 | `WritesPaper.hasSentences` |
-| 〃 | Lean に渡された、ツリーの節（T か C）を指さない論文の文の集まりは、空の集まりと一致する | Lean | 一致 | `WritesPaper.sentencesPointToNodes` |
-| 〃 | Lean に渡された、論文に埋め込まれた値のチェックサムは、判定の値のファイルの値のチェックサムと一致する | Lean | 一致 | `WritesPaper.embeddedValuesMatch` |
-| 〃 | Lean に渡された、論文の宣言の値のうち、文が指す節の下の C が使う宣言のものでない値の集まりは、空の集まりと一致する | Lean | 一致 | `WritesPaper.declaredValuesBound` |
-| 〃 | Lean に渡された、本文に埋め込み以外で書かれた数の集まりは、空の集まりと一致する | Lean | 一致 | `WritesPaper.noWrittenNumbers` |
-| 〃 | 論文のどの文でも、Lean に渡された、LLM as a judge の「文が指す節の意味のとおりに書かれている」の判定は、pass と一致する | LLM as a judge | 一致 | `WritesPaper.judgedPass` |
-| チェリーピックの条件 | 宣言したメインの主張は、Lean に渡された、論文の文が指す節のどれかと一致する | Lean | 一致 | `WritesPaper.mainClaimStated` |
-| 〃 | 偽の節を指すどの文も、Lean に渡された、否定の形で書かれた文のどれかと一致する | Lean | 一致 | `WritesPaper.falseNodesNegated` |
-| 〃 | Lean に渡された、main の書き換え（force push と削除）の回数は、0 と一致する | GitHub | 一致 | `WritesPaper.mainNotRewritten` |
+| 〃 | Lean に渡された、ツリーの節（T か C）を指さない論文の文の集まりは、空の集まりと一致する | Lean | A4 | `WritesPaper.sentencesPointToNodes` |
+| 〃 | Lean に渡された、論文に埋め込まれた値のチェックサムは、判定の値のファイルの値のチェックサムと一致する | Lean | A4 | `WritesPaper.embeddedValuesMatch` |
+| 〃 | Lean に渡された、論文の宣言の値のうち、文が指す節の下の C が使う宣言のものでない値の集まりは、空の集まりと一致する | Lean | A4 | `WritesPaper.declaredValuesBound` |
+| 〃 | Lean に渡された、本文に埋め込み以外で書かれた数の集まりは、空の集まりと一致する | Lean | A4 | `WritesPaper.noWrittenNumbers` |
+| 〃 | 論文のどの文でも、Lean に渡された、LLM as a judge の「文が指す節の意味のとおりに書かれている」の判定は、pass と一致する | LLM as a judge | A4 | `WritesPaper.judgedPass` |
+| チェリーピックの条件 | 宣言したメインの主張は、Lean に渡された、論文の文が指す節のどれかと一致する | Lean | A4 | `WritesPaper.mainClaimStated` |
+| 〃 | 偽の節を指すどの文も、Lean に渡された、否定の形で書かれた文のどれかと一致する | Lean | A4 | `WritesPaper.falseNodesNegated` |
+| 〃 | Lean に渡された、main の書き換え（force push と削除）の回数は、0 と一致する | GitHub | A4 | `WritesPaper.mainNotRewritten` |
