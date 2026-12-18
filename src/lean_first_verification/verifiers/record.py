@@ -153,7 +153,8 @@ def lean_literal(type_: str, value, parts: list[str] | None = None, shared: dict
     if type_.startswith("List "):
         inner = type_[len("List "):]
         items = [lean_literal(inner, item, parts, shared) for item in value]
-        # 長い並びの字面は、Lean の展開が深くなるので、短い並びをつなぐ
+        # 長い並びの字面は、Lean の展開が深くなるので、短い並びをつなぐ。
+        # ++ でつなぐと、左から写し直した途中の並びが評価の間残り、メモリが短い並びの数の 2 乗で増えるので、List.flatten でつなぐ
         chunks = ["[" + ", ".join(items[start:start + LIST_CHUNK]) + "]" for start in range(0, len(items), LIST_CHUNK)] or ["[]"]
         if len(chunks) == 1:
             return chunks[0]
@@ -163,7 +164,7 @@ def lean_literal(type_: str, value, parts: list[str] | None = None, shared: dict
                 names.append(f"part{len(parts)}")
                 parts.append(f"def {names[-1]} : List ({inner}) := {chunk}")
             chunks = names
-        return "(" + " ++ ".join(chunks) + ")"
+        return "List.flatten [" + ", ".join(chunks) + "]"
     fields = STRUCTURES[type_]
     literal = "{ " + ", ".join(f"{name} := {lean_literal(field_type, value[name], parts, shared)}" for name, field_type in fields) + " }"
     if parts is None or shared is None or type_ not in SHARED_TYPES:
@@ -925,7 +926,7 @@ def judge(root: str, module: str = "TargetClaims") -> dict:
             return judged | {"seconds": round(time.monotonic() - started, 1)}
 
         # C は記録だけを受け取り、ほかの C の判定を使わないので、同時に判定できる。木の 2 か所に出る C も、判定は 1 回。
-        # 大きな記録では、Lean は記録を読むだけで 1 本十数 GB を使うので、同時に動かす数は、それまでの Lean（ビルドと木の形）の最大のメモリから決める
+        # 大きな記録では Lean 1 本のメモリが大きくなるので、同時に動かす数は、それまでの Lean（ビルドと木の形）の最大のメモリから決める
         peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024
         available = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) * 1024
         workers = judge_workers(peak, available, os.cpu_count() or 1)
